@@ -29,6 +29,17 @@ The last argument is the school code (defaults to `default`). The local script c
 
 ## Main endpoints
 
+Route naming rule: every POST endpoint that imports business data must start with `/api/import/` (for example, `/api/import/users` and `/api/import/roles`). Authentication operations `/api/login` and `/api/logout` are not data imports. Template grant replacement uses PUT `/api/roles/:id/templates`.
+
+Template access uses two grants: developers enable a template for a school ID with `node scripts/template-access.js grant <schoolId> <templateCode> [templateName]`; school administrators assign enabled templates to their own roles. `node scripts/template-access.js list` lists school IDs; `revoke` removes the school grant and its role assignments. There is no HTTP endpoint for developer grants. See [the setup guide](../create_account.md#template-的兩步授權).
+
+| Method | Template endpoint | Behavior |
+| --- | --- | --- |
+| GET | `/api/school/templates` | Administrators list developer-enabled templates for their school. |
+| PUT | `/api/roles/:id/templates` | Administrators replace a same-school role's template grants with `{ "templateCodes": [...] }`; `[]` clears them. |
+| GET | `/api/templates` | Users list the intersection of school and role grants. |
+| GET | `/api/templates/:code` | Users read template metadata after both grants are checked; otherwise 403. Future content endpoints must enforce the same checks. |
+
 | Method | Path | Access |
 | --- | --- | --- |
 | POST | `/api/login` | Public, rate limited |

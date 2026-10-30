@@ -1,5 +1,4 @@
 const sqliteTables = [
-
   `CREATE TABLE IF NOT EXISTS schools (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     school_code TEXT NOT NULL UNIQUE,
@@ -10,7 +9,7 @@ const sqliteTables = [
     author TEXT NOT NULL,
     create_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);`,
+  )`,
 
   `CREATE TABLE IF NOT EXISTS roles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,8 +36,30 @@ const sqliteTables = [
     UNIQUE (school_code, user_code),
     FOREIGN KEY (school_code, role_code) REFERENCES roles(school_code, role_code)
   )`,
-  'CREATE INDEX IF NOT EXISTS idx_users_school_role_active ON users(school_code, role_code, is_active)',
+  // Developer-managed templates are shared by all schools.
+  `CREATE TABLE IF NOT EXISTS templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    template_code TEXT NOT NULL UNIQUE,
+    template_name TEXT NOT NULL
+  )`,
 
+  // Only developer tooling grants templates to schools.
+  `CREATE TABLE IF NOT EXISTS school_templates (
+    school_id INTEGER NOT NULL REFERENCES schools(id),
+    template_code TEXT NOT NULL REFERENCES templates(template_code),
+    PRIMARY KEY (school_id, template_code)
+  )`,
+
+  // Effective access requires both a school grant and a role grant.
+  `CREATE TABLE IF NOT EXISTS role_templates (
+    role_id INTEGER NOT NULL REFERENCES roles(id),
+    template_code TEXT NOT NULL REFERENCES templates(template_code),
+    PRIMARY KEY (role_id, template_code)
+  )`,
+]
+
+const sqliteIndexes = [
+  'CREATE INDEX IF NOT EXISTS idx_users_school_role_active ON users(school_code, role_code, is_active)',
 ]
 
 const seedSchool = async (db, schoolCode = 'default', schoolName = 'Default school') => {
@@ -55,7 +76,7 @@ const seedSchool = async (db, schoolCode = 'default', schoolName = 'Default scho
 
 // SQLite tables, indexes and school initialization.
 export const SQLITE_DATABASE_SCHEMA = {
-  tables: sqliteTables.filter((sql) => !sql.startsWith('CREATE INDEX')),
-  indexes: sqliteTables.filter((sql) => sql.startsWith('CREATE INDEX')),
+  tables: sqliteTables,
+  indexes: sqliteIndexes,
   seeds: seedSchool,
 }

@@ -38,6 +38,8 @@ npm run test:all      # 兩類一起執行
 
 ## 測試環境
 
+Template 另有 `templates.test.js` 及 `template-access.test.js`：驗證全系統共用定義、developer 按學校 ID 開通、管理員指派校內角色、兩層授權交集、撤銷立即生效、跨校／未開通／重複／不存在的資料，以及無效替換不改動原有權限。
+
 - API 測試使用記憶體 SQLite；持久化測試使用臨時目錄並在結束後清理。
 - 瀏覽器測試使用獨立的 frontend `4185` 和 backend `4190` 埠，不使用日常開發服務。
 - 不讀寫 `backend/data/` 的真實資料。測試帳戶及密碼由 fixture 產生，只存在測試資料庫。

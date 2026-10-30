@@ -11,6 +11,7 @@ import { registerImportRoutes } from './routes/import.routes.js'
 import { registerRoleRoutes } from './routes/roles.routes.js'
 import { registerTestRoutes } from './routes/test.routes.js'
 import { registerUsersRoutes } from './routes/users.routes.js'
+import { registerTemplateRoutes } from './routes/templates.routes.js'
 
 const tokenFromRequest = (request, cookieName) => {
   const authorization = request.get('authorization')
@@ -115,6 +116,7 @@ export const createApp = ({ db, appConfig = config } = {}) => {
   registerUsersRoutes(app, context)
   registerImportRoutes(app, context)
   registerRoleRoutes(app, context)
+  registerTemplateRoutes(app, context)
 
   app.use('/api', (_request, response) => response.status(404).json({ success: false, message: 'API route not found' }))
   app.use((error, request, response, _next) => {

@@ -1,17 +1,75 @@
 # 建立測試帳戶及 Postman 測試流程
 
+## 快速開始：使用 octopus-school 管理員
+
+以下步驟使用已建立的 `administrator` 帳戶，所屬學校為 `octopus-school`。
+
+### 啟動 backend
+
+在專案根目錄執行：
+
+```powershell
+npm run dev:backend
+```
+
+### 在 Postman 登入
+
+建立一個請求並設定：
+
+- Method：**POST**
+- URL：`http://localhost:3000/api/login`
+- Authorization：**No Auth**
+- Body：**raw → JSON**（`Content-Type: application/json`）
+
+```json
+{
+  "schoolCode": "octopus-school",
+  "userCode": "administrator",
+  "password": "OctopusPass123!"
+}
+```
+
+以上密碼僅供本機測試；若已更改密碼，請使用新密碼。按 **Send**，應收到 `200 OK` 及使用者資料。
+
+### 確認登入 Cookie
+
+在 Postman 的 **Cookies** 查看 `localhost`，預設應看到 `sheklei_session`（若已修改 `AUTH_COOKIE_NAME`，則使用設定的名稱）。保持 Cookie jar 啟用，不需要手動複製 Token。
+
+### 查看使用者列表
+
+新增請求：
+
+```http
+GET http://localhost:3000/api/users
+```
+
+Authorization 選 **No Auth**，Body 留空。Postman 會自動帶上登入 Cookie，應回傳 `octopus-school` 的使用者列表。
+
+### 其他基本請求
+
+| Method | URL | 用途 |
+| --- | --- | --- |
+| GET | `http://localhost:3000/api/health` | 檢查服務是否正常 |
+| GET | `http://localhost:3000/api/auth/me` | 查看目前登入身分 |
+| GET | `http://localhost:3000/api/roles` | 查看同校角色 |
+| POST | `http://localhost:3000/api/logout` | 登出，Body 留空 |
+
+全部請求統一使用 `localhost`，避免與 `127.0.0.1` 混用導致 Cookie 沒有帶上。登出後再呼叫 `/api/auth/me`，應得到 `401`。
+
+下方提供建立帳戶及完整 route 測試流程。使用上述帳戶時，請將 Collection 的 `schoolCode` 設為 `octopus-school`，登入時使用 `administrator` 及其密碼。
+
 ## 1. 建立測試學校及管理員
 
 在專案根目錄的終端執行：
 
 ```powershell
 cd backend
-node scripts/create-user.js postman-admin "PostmanTest123!" "測試管理員" super_admin postman-school
+node scripts/create-user.js administrator "OctopusPass123!" "administrator" super_admin octopus-school
 cd ..
 npm run dev:backend
 ```
 
-腳本會建立 `postman-school` 學校、基本管理員角色及 `postman-admin` 帳戶。若同校帳戶已存在，會更新其名稱、角色及密碼並啟用帳戶。以上密碼只用於本機測試。
+腳本會建立 `octopus-school` 學校、基本管理員角色及 `administrator` 帳戶。若同校帳戶已存在，會更新其名稱、角色及密碼並啟用帳戶。以上密碼只用於本機測試。
 
 腳本參數格式（在 `backend/` 執行）：
 
@@ -28,7 +86,7 @@ node scripts/create-user.js <userCode> <password> [chiName] [role] [schoolCode]
 | 變數 | 值 |
 | --- | --- |
 | `baseUrl` | `http://localhost:3000/api` |
-| `schoolCode` | `postman-school` |
+| `schoolCode` | `octopus-school` |
 | `roleId` | 暫時留空 |
 
 Collection 的 Authorization 選擇 **No Auth**。有 JSON 的請求，Body 選擇 **raw → JSON**，使用 `Content-Type: application/json`。
@@ -61,8 +119,8 @@ GET、DELETE 及 logout 不需要 Body。
 ```json
 {
   "schoolCode": "{{schoolCode}}",
-  "userCode": "postman-admin",
-  "password": "PostmanTest123!"
+  "userCode": "administrator",
+  "password": "OctopusPass123!"
 }
 ```
 
@@ -151,7 +209,7 @@ node scripts/create-user.js postman-admin "PostmanTest123!" "第二校管理員"
 ```
 
 1. 以 `schoolCode: postman-school-b` 登入，建立一個自訂角色並記下其 ID。
-2. 登出，改以 `schoolCode: postman-school` 登入。
+2. 登出，改以 `schoolCode: octopus-school` 及 `administrator` 登入。
 3. 查看 `/users` 及 `/roles`，應只看到第一校資料。
 4. 以第一校管理員修改或刪除第二校的角色 ID，應得到 404。
 
@@ -165,7 +223,7 @@ GET {{baseUrl}}/test/generate-token/admin
 
 只限 localhost 及非 production 環境。角色支援 `teacher`、`observer`、`admin`、`super_admin`；其他值回傳 400。
 
-此 route 回傳的是 `default` 學校測試 Token，有效期 1 小時，與上述 `postman-school` Cookie 流程分開使用。若要測試此 Token，在獨立請求設定 Authorization 為 Bearer Token，再填入回傳的 `token`，避免與既有 Cookie 混用。
+此 route 回傳的是 `default` 學校測試 Token，有效期 1 小時，與上述 `octopus-school` Cookie 流程分開使用。若要測試此 Token，在獨立請求設定 Authorization 為 Bearer Token，再填入回傳的 `token`，避免與既有 Cookie 混用。
 
 ## 7. 執行整組測試
 
@@ -181,7 +239,53 @@ npm run test:all
 
 詳細範圍見 [E2E 測試文件](backend/e2eTests/README.md)。Postman 手動測試會修改目前後端連接的資料庫；自動測試則使用獨立測試資料庫。
 
-## 參考
+## Template 的兩步授權
+
+### 第一步：developer 開通學校
+
+在 `backend/` 目錄執行，先查看學校 ID：
+
+```powershell
+node scripts/template-access.js list
+```
+
+以下 `1` 只是範例，請替換成目標學校的實際 `id`：
+
+```powershell
+node scripts/template-access.js grant 1 tpl_activity "活動紀錄"
+```
+
+這會建立或更新全系統共用的 Template 名稱，並開通該學校。若 Template 已建立，可省略名稱。開通學校不會自動授權任何角色；developer 開通功能只供本機腳本使用，校內管理員沒有開通 API。
+
+### 第二步：學校管理員分配角色
+
+管理員在 Postman 登入後，使用 `GET {{baseUrl}}/school/templates` 查看該校已開通的 Template，再使用 `GET {{baseUrl}}/roles` 取得目標角色的 `roleId`。
+
+```http
+PUT {{baseUrl}}/roles/{{roleId}}/templates
+```
+
+```json
+{
+  "templateCodes": ["tpl_activity"]
+}
+```
+
+此請求會完整替換該角色的 Template 清單，傳入 `[]` 可清除角色所有 Template 權限。不能指派其他學校的角色或尚未開通的 Template；失敗時原有清單保持不變。
+
+使用者登入後，`GET {{baseUrl}}/templates` 只列出同時獲學校及角色授權的 Template。`GET {{baseUrl}}/templates/tpl_activity` 會檢查兩層授權，再回傳 Template 名稱和代碼；目前沒有 Template 內容或填寫資料 API。管理員亦須角色授權才能使用 Template，但可透過 `/school/templates` 查看開通清單。
+
+developer 若要撤銷學校使用權，在 `backend/` 執行：
+
+```powershell
+node scripts/template-access.js revoke 1 tpl_activity
+```
+
+這會清除該校的開通紀錄及所有角色對該 Template 的授權。重新開通後，學校需重新分配角色。各校權限獨立，其他學校不受影響。
+
+新增 `school_templates` 可在重啟時自動建立；既有的 `templates`、`role_templates` 若仍是之前的舊欄位結構，則不會自動變更。
+
+## 參考文件
 
 - [Postman Cookie 管理](https://learning.postman.com/docs/use/send-requests/response-data/cookies/)
 - [Postman Collection Runner](https://learning.postman.com/latest-v-12/docs/tests-and-scripts/running-collections/intro-to-collection-runs)
