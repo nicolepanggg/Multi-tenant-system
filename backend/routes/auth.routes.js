@@ -14,11 +14,14 @@ const loginLimiter = rateLimit({
 export const registerAuthRoutes = (app, { db, auth, appConfig = config }) => {
   app.post('/api/login', loginLimiter, async (request, response, next) => {
     try {
+      const schoolCode = asNonEmptyString(request.body?.schoolCode, 'schoolCode', 100)
       const userCode = asNonEmptyString(request.body?.userCode ?? request.body?.userId, 'userCode', 100)
       const password = asNonEmptyString(request.body?.password, 'password', 200)
       const user = await db.get(
-        'SELECT id, user_code, chi_name, eng_name, role_code, is_active, password_hash FROM users WHERE user_code = ?',
+        `SELECT users.* FROM users JOIN schools ON schools.school_code = users.school_code
+         WHERE users.user_code = ? AND users.school_code = ? AND schools.status = 1`,
         userCode,
+        schoolCode,
       )
       if (!user || !user.is_active || !(await verifyPassword(password, user.password_hash))) {
         return response.status(401).json({ success: false, message: 'Invalid credentials' })
@@ -30,6 +33,7 @@ export const registerAuthRoutes = (app, { db, auth, appConfig = config }) => {
           account_type: user.role_code,
           name: user.chi_name,
           userId: user.id,
+          schoolCode: user.school_code,
           userCode: user.user_code,
           role: user.role_code,
           chiName: user.chi_name,
@@ -47,7 +51,7 @@ export const registerAuthRoutes = (app, { db, auth, appConfig = config }) => {
       response.cookie(appConfig.authCookieName, token, authCookieOptions)
       return response.json({
         success: true,
-        user: { userId: user.id, userCode: user.user_code, chiName: user.chi_name, engName: user.eng_name, role: user.role_code },
+        user: { userId: user.id, schoolCode: user.school_code, userCode: user.user_code, chiName: user.chi_name, engName: user.eng_name, role: user.role_code },
       })
     } catch (error) {
       if (isValidationError(error)) return response.status(400).json({ success: false, message: error.message })

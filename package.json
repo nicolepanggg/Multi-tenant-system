@@ -1,0 +1,25 @@
+{
+  "name": "sheklei-project",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "npm run dev:full",
+    "dev:full": "concurrently --kill-others --names backend,frontend \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "npm run dev --workspace backend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "install:all": "npm ci",
+    "build": "npm run build --workspace frontend",
+    "test": "npm test --workspace backend",
+    "test:browser": "playwright test --config backend/e2eTests/playwright.config.cjs",
+    "test:all": "npm test && npm run test:browser",
+    "lint": "npm run lint --workspace frontend"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "concurrently": "^10.0.6"
+  }
+}

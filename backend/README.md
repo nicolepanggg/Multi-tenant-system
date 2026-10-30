@@ -1,6 +1,31 @@
 # Sheklei API
 
-The API uses Express, MySQL and signed JWTs. Browser login stores the JWT in an HttpOnly cookie; local automated tests may use a Bearer token. `index.js` starts the service; `app.js` exports the application factory used by tests.
+The API uses Express, SQLite, and signed JWTs. Browser login stores the JWT in an HttpOnly cookie; local automated tests may use a Bearer token. `index.js` starts the service; `app.js` exports the application factory used by tests.
+
+## Database
+
+The backend uses SQLite only. Run Node.js 22.13 or later and set these values in `backend/.env`, then start the backend from `backend/`:
+
+```env
+DB_TYPE=sqlite
+SQLITE_PATH=./data/sheklei.sqlite
+```
+
+SQLite uses the built-in `node:sqlite` module, which may emit an experimental warning on Node 22. The directory, schema and two default administrator roles are created automatically. The file path is relative to the process working directory.
+
+## Multiple schools
+
+Roles and account codes are unique within each school. A user's role must belong to the same school. Login now requires `{ schoolCode, userCode, password }`; successful responses and signed JWTs include `schoolCode`. Role and user APIs use the school from the verified JWT and ignore attempts to select another school through request bodies. Both `admin` and `super_admin` are school-scoped; neither grants platform-wide access. Legacy tokens without a school are rejected, so sign in again after upgrading.
+
+Startup creates the current multi-school tables and seeds the default school and its administrator roles. This new-system setup has no legacy migrations or migration-history table. Existing tables are not altered by `CREATE TABLE IF NOT EXISTS`; an older development database must be rebuilt separately or upgraded manually. Initialization never deletes an existing database.
+
+From `backend/`, create a school and its first administrator with:
+
+```powershell
+node scripts/create-user.js admin "your-password" "Administrator" super_admin school-a
+```
+
+The last argument is the school code (defaults to `default`). The local script creates the school if needed, using its code as the initial Chinese name, and seeds its `admin` and `super_admin` roles. It also supports updating an existing administrator within that school. School provisioning is a local operation; there is no public school-creation API.
 
 ## Main endpoints
 
@@ -24,6 +49,8 @@ The only seeded roles are `super_admin` and `admin`. All other roles must be cre
 User forms should load `/api/roles` and submit the selected `roleCode` as `role`. This UI control improves usability, while the API remains the authoritative validator.
 
 ## Commands
+
+Backend API and database integration tests are in `backend/e2eTests/`. Run `npm test` from the project root or from `backend/`.
 
 ```powershell
 npm install

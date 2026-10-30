@@ -1579,3 +1579,7 @@ backend/node_modules/wrappy/LICENSE
 backend/node_modules/wrappy/package.json
 backend/node_modules/wrappy/README.md
 backend/node_modules/wrappy/wrappy.js
+
+/node_modules/
+/test-results/
+/playwright-report/

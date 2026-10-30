@@ -4,7 +4,7 @@ import { createApp } from './app.js'
 import { createDatabase, initializeDatabase } from './db/database.js'
 
 export const startServer = async () => {
-  const database = createDatabase(config.mysql)
+  const database = createDatabase(config)
   await initializeDatabase(database)
   const app = createApp({ db: database.db })
   const server = app.listen(config.port, () => {

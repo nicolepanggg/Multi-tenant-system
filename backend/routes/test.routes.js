@@ -16,6 +16,7 @@ export const registerTestRoutes = (app, { appConfig = config } = {}) => {
 
     const userCode = `${requestedRole}-test`
     const payload = {
+      schoolCode: 'default',
       strn: userCode,
       account_type: requestedRole,
       name: '測試員',

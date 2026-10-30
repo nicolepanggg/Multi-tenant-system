@@ -13,9 +13,10 @@ export const registerImportRoutes = (app, { db, auth }) => {
       }
 
       const result = await db.run(
-        `INSERT INTO roles (role_code, role_name, author)
-         VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE role_name = VALUES(role_name), author = VALUES(author), update_at = CURRENT_TIMESTAMP`,
+        `INSERT INTO roles (school_code, role_code, role_name, author)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT DO UPDATE SET role_name = excluded.role_name, author = excluded.author, update_at = CURRENT_TIMESTAMP`,
+        request.user.schoolCode,
         roleCode,
         roleName,
         request.user.role,
@@ -23,8 +24,9 @@ export const registerImportRoutes = (app, { db, auth }) => {
       const savedRole = await db.get(
         `SELECT id AS roleId, role_code AS roleCode, role_name AS roleName, author,
           create_at AS createdAt, update_at AS updatedAt
-         FROM roles WHERE role_code = ?`,
+         FROM roles WHERE role_code = ? AND school_code = ?`,
         roleCode,
+        request.user.schoolCode,
       )
       return response.json({
         success: true,
@@ -56,16 +58,21 @@ export const registerImportRoutes = (app, { db, auth }) => {
       if (PROTECTED_ROLE_CODES.has(role)) {
         return response.status(403).json({ success: false, message: 'Admin accounts must be created with the local bootstrap script' })
       }
-      const existingRole = await db.get('SELECT role_code FROM roles WHERE role_code = ?', role)
+      const existingRole = await db.get('SELECT role_code FROM roles WHERE role_code = ? AND school_code = ?', role, request.user.schoolCode)
       if (!existingRole) throw new TypeError('role does not exist')
+      const existingUser = await db.get('SELECT role_code FROM users WHERE user_code = ? AND school_code = ?', userCode, request.user.schoolCode)
+      if (existingUser && PROTECTED_ROLE_CODES.has(existingUser.role_code)) {
+        return response.status(403).json({ success: false, message: 'Admin accounts must be managed with the local bootstrap script' })
+      }
       const passwordHash = await hashPassword(asNonEmptyString(input.password, 'password', 200))
       const isActive = input.isActive === undefined ? true : asBoolean(input.isActive, 'isActive')
 
       const result = await db.run(
-        `INSERT INTO users (user_code, chi_name, eng_name, role_code, is_active, password_hash)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE chi_name = VALUES(chi_name), eng_name = VALUES(eng_name),
-           role_code = VALUES(role_code), is_active = VALUES(is_active), password_hash = VALUES(password_hash)`,
+        `INSERT INTO users (school_code, user_code, chi_name, eng_name, role_code, is_active, password_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT DO UPDATE SET chi_name = excluded.chi_name, eng_name = excluded.eng_name,
+           role_code = excluded.role_code, is_active = excluded.is_active, password_hash = excluded.password_hash`,
+        request.user.schoolCode,
         userCode,
         chiName,
         engName,

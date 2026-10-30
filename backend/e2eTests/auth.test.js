@@ -9,6 +9,7 @@ const createFakeDb = async () => {
   const user = {
     id: 1,
     user_code: 'admin',
+    school_code: 'default',
     chi_name: '管理員',
     eng_name: 'Admin',
     role_code: 'super_admin',
@@ -24,7 +25,7 @@ const createFakeDb = async () => {
   const writes = []
   const db = {
     async get(sql, value) {
-      if (sql.includes('FROM users WHERE user_code')) return value === user.user_code ? user : null
+      if (sql.includes('FROM users JOIN schools')) return value === user.user_code ? user : null
       if (sql.includes('FROM roles WHERE id')) return roles.find((role) => role.roleId === value) ?? null
       if (sql.includes('FROM roles WHERE role_code')) {
         const role = roles.find((item) => item.roleCode === value)
@@ -47,7 +48,7 @@ test('cookie authentication lifecycle does not expose a token', async () => {
   const { db } = await createFakeDb()
   const app = createApp({ db })
   const agent = request.agent(app)
-  const login = await agent.post('/api/login').send({ userCode: 'admin', password: 'correct-password' }).expect(200)
+  const login = await agent.post('/api/login').send({ schoolCode: 'default', userCode: 'admin', password: 'correct-password' }).expect(200)
   assert.equal(login.body.user.userId, 1)
   assert.equal(login.body.user.userCode, 'admin')
   assert.equal('token' in login.body, false)
@@ -69,7 +70,7 @@ test('cookie authentication lifecycle does not expose a token', async () => {
 test('login rejects bad credentials and protected endpoints reject missing cookies', async () => {
   const { db } = await createFakeDb()
   const app = createApp({ db })
-  await request(app).post('/api/login').send({ userCode: 'admin', password: 'wrong' }).expect(401)
+  await request(app).post('/api/login').send({ schoolCode: 'default', userCode: 'admin', password: 'wrong' }).expect(401)
   await request(app).get('/api/users').expect(401)
 })
 
@@ -104,7 +105,7 @@ test('user INSERT API is available only under /api/import and uses upsert', asyn
   await request(app).post('/api/import/users').set('Authorization', authorization).send(input).expect(200)
 
   const insert = writes.find(({ sql }) => sql.includes('INSERT INTO users'))
-  assert.match(insert.sql, /ON DUPLICATE KEY UPDATE/)
+  assert.match(insert.sql, /ON CONFLICT DO UPDATE SET/)
 })
 
 test('role APIs derive role_code, use JWT role_code as author, and protect built-in roles', async () => {
@@ -121,7 +122,7 @@ test('role APIs derive role_code, use JWT role_code as author, and protect built
   assert.equal(created.body.data.roleCode, 'senior_teacher')
   assert.equal(created.body.data.author, 'admin')
   const insert = writes.find(({ sql }) => sql.includes('INSERT INTO roles'))
-  assert.deepEqual(insert.params.slice(0, 3), ['senior_teacher', 'Senior Teacher', 'admin'])
+  assert.deepEqual(insert.params.slice(0, 4), ['default', 'senior_teacher', 'Senior Teacher', 'admin'])
 
   await request(app)
     .post('/api/import/roles')
@@ -158,7 +159,7 @@ test('custom roles can be listed, renamed, and deleted', async () => {
   assert.equal(updated.body.data.roleName, 'Programme Coordinator')
   await request(app).delete('/api/update/roles/9').set('Authorization', authorization).expect(200)
 
-  assert.ok(writes.some(({ sql }) => sql === 'UPDATE roles SET role_name = ?, update_at = CURRENT_TIMESTAMP WHERE id = ?'))
-  assert.ok(writes.some(({ sql }) => sql === 'DELETE FROM roles WHERE id = ?'))
+  assert.ok(writes.some(({ sql }) => sql === 'UPDATE roles SET role_name = ?, update_at = CURRENT_TIMESTAMP WHERE id = ? AND school_code = ?'))
+  assert.ok(writes.some(({ sql }) => sql === 'DELETE FROM roles WHERE id = ? AND school_code = ?'))
 })
 

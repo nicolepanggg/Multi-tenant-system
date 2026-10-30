@@ -8,8 +8,9 @@ const integer = (name, fallback) => {
   return value
 }
 
-if ((process.env.DB_TYPE ?? 'mysql') !== 'mysql') {
-  throw new Error('Only MySQL is supported')
+const dbType = process.env.DB_TYPE ?? 'sqlite'
+if (dbType !== 'sqlite') {
+  throw new Error('Only SQLite is supported; set DB_TYPE=sqlite')
 }
 
 const nodeEnv = process.env.NODE_ENV ?? 'development'
@@ -22,14 +23,8 @@ export const config = Object.freeze({
   nodeEnv,
   isProduction: nodeEnv === 'production',
   port: integer('PORT', 3000),
-  mysql: {
-    host: process.env.DB_HOST ?? 'localhost',
-    port: integer('DB_PORT', 3306),
-    user: process.env.DB_USER ?? 'root',
-    password: process.env.DB_PASSWORD ?? '',
-    database: process.env.DB_NAME ?? 'sheklei',
-    connectionLimit: integer('DB_CONNECTION_LIMIT', 10),
-  },
+  dbType,
+  sqlitePath: process.env.SQLITE_PATH ?? './data/sheklei.sqlite',
   authCookieName: process.env.AUTH_COOKIE_NAME ?? 'sheklei_session',
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '12h',
