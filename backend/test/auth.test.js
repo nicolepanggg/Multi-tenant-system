@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import request from 'supertest'
+import jwt from 'jsonwebtoken'
 import { createApp } from '../app.js'
 import { hashPassword } from '../utils/password.js'
 
@@ -54,6 +55,10 @@ test('cookie authentication lifecycle does not expose a token', async () => {
   assert.match(cookie, /^sheklei_session=/)
   assert.match(cookie, /HttpOnly/i)
   assert.match(cookie, /SameSite=Lax/i)
+  assert.match(cookie, /Max-Age=43200(?:;|$)/i)
+  const token = decodeURIComponent(cookie.split(';')[0].split('=')[1])
+  const claims = jwt.decode(token)
+  assert.equal(claims.exp - claims.iat, 12 * 60 * 60)
 
   const me = await agent.get('/api/auth/me').expect(200)
   assert.equal(me.body.user.role, 'super_admin')

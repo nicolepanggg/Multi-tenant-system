@@ -32,8 +32,8 @@ export const config = Object.freeze({
   },
   authCookieName: process.env.AUTH_COOKIE_NAME ?? 'sheklei_session',
   jwtSecret,
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '8h',
-  sessionDurationMs: integer('SESSION_DURATION_MS', 8 * 60 * 60 * 1000),
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '12h',
+  sessionDurationMs: integer('SESSION_DURATION_MS', 12 * 60 * 60 * 1000),
   trustProxyHops: integer('TRUST_PROXY_HOPS', 0),
   frontendOrigins: (process.env.FRONTEND_ORIGINS ?? 'http://localhost:4174')
     .split(',')
