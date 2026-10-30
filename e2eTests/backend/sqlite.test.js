@@ -4,9 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { createDatabase, initializeDatabase } from '../db/database.js'
-import { createApp } from '../app.js'
-import { hashPassword } from '../utils/password.js'
+import { createDatabase, initializeDatabase } from '../../backend/db/database.js'
+import { createApp } from '../../backend/app.js'
+import { hashPassword } from '../../backend/utils/password.js'
 
 test('SQLite persists data and supports cookie login, upserts and role constraints', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'sheklei-sqlite-'))

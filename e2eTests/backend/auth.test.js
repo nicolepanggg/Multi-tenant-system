@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import request from 'supertest'
 import jwt from 'jsonwebtoken'
-import { createApp } from '../app.js'
-import { hashPassword } from '../utils/password.js'
+import { createApp } from '../../backend/app.js'
+import { hashPassword } from '../../backend/utils/password.js'
 
 const createFakeDb = async () => {
   const user = {

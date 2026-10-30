@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createDatabase, initializeDatabase } from '../db/database.js'
-import { SQLITE_DATABASE_SCHEMA } from '../db/schema.js'
+import { createDatabase, initializeDatabase } from '../../backend/db/database.js'
+import { SQLITE_DATABASE_SCHEMA } from '../../backend/db/schema.js'
 
 test('shared templates support independent school grants and reject invalid or duplicate references', async () => {
   const database = createDatabase({ sqlitePath: ':memory:' })

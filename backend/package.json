@@ -7,7 +7,7 @@
     "dev": "node --watch index.js",
     "start": "node index.js",
     "check": "node --check index.js && node --check app.js",
-    "test": "node --test \"e2eTests/*.test.js\""
+    "test": "node --test \"../e2eTests/backend/*.test.js\""
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

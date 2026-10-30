@@ -61,7 +61,7 @@ User forms should load `/api/roles` and submit the selected `roleCode` as `role`
 
 ## Commands
 
-Backend API and database integration tests are in `backend/e2eTests/`. Run `npm test` from the project root or from `backend/`.
+Backend API and database integration tests are in `e2eTests/backend/`. Run `npm test` from the project root or from `backend/`.
 
 ```powershell
 npm install

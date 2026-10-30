@@ -13,8 +13,8 @@
     "dev:frontend": "npm run dev --workspace frontend",
     "install:all": "npm ci",
     "build": "npm run build --workspace frontend",
-    "test": "npm test --workspace backend",
-    "test:browser": "playwright test --config backend/e2eTests/playwright.config.cjs",
+    "test": "node --test \"e2eTests/backend/*.test.js\"",
+    "test:browser": "playwright test --config e2eTests/playwright.config.cjs",
     "test:all": "npm test && npm run test:browser",
     "lint": "npm run lint --workspace frontend"
   },

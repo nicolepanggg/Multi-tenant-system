@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import request from 'supertest'
-import { createFixture, credentials } from './helpers/fixture.js'
-import { setSchoolTemplateAccess } from '../scripts/template-access.js'
+import { createFixture, credentials } from '../helpers/fixture.js'
+import { setSchoolTemplateAccess } from '../../backend/scripts/template-access.js'
 
 test('developer grants use school IDs and validate schools and template references', async () => {
   const { db, database } = await createFixture()

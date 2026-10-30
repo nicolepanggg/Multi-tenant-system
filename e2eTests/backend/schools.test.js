@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import request from 'supertest'
 import jwt from 'jsonwebtoken'
-import { createDatabase, initializeDatabase } from '../db/database.js'
-import { SQLITE_DATABASE_SCHEMA } from '../db/schema.js'
-import { hashPassword } from '../utils/password.js'
-import { createApp } from '../app.js'
-import { config } from '../config.js'
+import { createDatabase, initializeDatabase } from '../../backend/db/database.js'
+import { SQLITE_DATABASE_SCHEMA } from '../../backend/db/schema.js'
+import { hashPassword } from '../../backend/utils/password.js'
+import { createApp } from '../../backend/app.js'
+import { config } from '../../backend/config.js'
 
 test('schools may reuse accounts and roles while API reads and mutations stay isolated', async () => {
   const database = createDatabase({ dbType: 'sqlite', sqlitePath: ':memory:' })

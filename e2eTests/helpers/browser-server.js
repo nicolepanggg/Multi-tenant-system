@@ -8,10 +8,10 @@ await new Promise((resolve, reject) => {
   backend.once('listening', resolve)
   backend.once('error', reject)
 })
-const root = fileURLToPath(new URL('../../../frontend/', import.meta.url))
+const root = fileURLToPath(new URL('../../frontend/', import.meta.url))
 const frontend = await createServer({
   root,
-  configFile: fileURLToPath(new URL('../../../frontend/vite.config.ts', import.meta.url)),
+  configFile: fileURLToPath(new URL('../../frontend/vite.config.ts', import.meta.url)),
   server: {
     host: 'localhost', port: 4185, strictPort: true,
     proxy: { '/api': { target: 'http://localhost:4190', changeOrigin: true } },

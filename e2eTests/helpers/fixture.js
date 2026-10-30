@@ -1,8 +1,8 @@
-import { createDatabase, initializeDatabase } from '../../db/database.js'
-import { SQLITE_DATABASE_SCHEMA } from '../../db/schema.js'
-import { hashPassword } from '../../utils/password.js'
-import { createApp } from '../../app.js'
-import { config } from '../../config.js'
+import { createDatabase, initializeDatabase } from '../../backend/db/database.js'
+import { SQLITE_DATABASE_SCHEMA } from '../../backend/db/schema.js'
+import { hashPassword } from '../../backend/utils/password.js'
+import { createApp } from '../../backend/app.js'
+import { config } from '../../backend/config.js'
 
 export const credentials = { schoolCode: 'school-a', userCode: 'admin', password: 'e2e-password' }
 

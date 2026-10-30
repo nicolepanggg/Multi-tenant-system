@@ -237,7 +237,7 @@ npm run test:browser
 npm run test:all
 ```
 
-詳細範圍見 [E2E 測試文件](backend/e2eTests/README.md)。Postman 手動測試會修改目前後端連接的資料庫；自動測試則使用獨立測試資料庫。
+詳細範圍見 [E2E 測試文件](e2eTests/README.md)。Postman 手動測試會修改目前後端連接的資料庫；自動測試則使用獨立測試資料庫。
 
 ## Template 的兩步授權
 

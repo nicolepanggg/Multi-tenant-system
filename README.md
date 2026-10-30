@@ -3,7 +3,7 @@ sheklei Classroom observation and scoring system
 
 ## 測試
 
-`npm test` 執行後端 API 與 SQLite 測試；`npm run test:browser` 執行 Chromium 測試；`npm run test:all` 執行全部。首次執行瀏覽器測試前需使用 `npx playwright install chromium` 安裝測試瀏覽器。測試範圍及待實作的畫面流程見 [測試文件](backend/e2eTests/README.md)。
+`npm test` 執行後端 API 與 SQLite 測試；`npm run test:browser` 執行 Chromium 測試；`npm run test:all` 執行全部。首次執行瀏覽器測試前需使用 `npx playwright install chromium` 安裝測試瀏覽器。測試範圍及待實作的畫面流程見 [測試文件](e2eTests/README.md)。
 
 ## 開發啟動
 

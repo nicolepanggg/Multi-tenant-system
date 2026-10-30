@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import request from 'supertest'
 import jwt from 'jsonwebtoken'
-import { config } from '../config.js'
-import { createFixture, credentials } from './helpers/fixture.js'
+import { config } from '../../backend/config.js'
+import { createFixture, credentials } from '../helpers/fixture.js'
 
 test('login rejects invalid credentials, unknown schools, inactive accounts and missing fields', async () => {
   const { app, database, db } = await createFixture()

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createDatabase, initializeDatabase } from '../db/database.js'
-import { SQLITE_DATABASE_SCHEMA } from '../db/schema.js'
-import { repairSchoolTables } from '../scripts/repair-school-tables.js'
+import { createDatabase, initializeDatabase } from '../../backend/db/database.js'
+import { SQLITE_DATABASE_SCHEMA } from '../../backend/db/schema.js'
+import { repairSchoolTables } from '../../backend/scripts/repair-school-tables.js'
 
 test('school rename repair preserves legacy data and fixes foreign keys', async () => {
   const database = createDatabase({ sqlitePath: ':memory:' })
