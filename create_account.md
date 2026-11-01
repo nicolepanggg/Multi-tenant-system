@@ -131,6 +131,8 @@ pm.test('Teacher login succeeded', function () {
 
 ### 階段一：管理員登入及建立測試資料
 
+登入後可隨時呼叫 `GET {{baseUrl}}/endpoints` 查看目前身份可使用的 API，不需 Body。管理員會看到學校管理 API，教師則只看到共用及一般學校 API；完整參考見 [api_list.md](api_list.md)。
+
 | 順序 | 身份 | Method | URL | Body | 預期 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 未登入 | GET | `{{baseUrl}}/health` | — | 200，success 為 true |

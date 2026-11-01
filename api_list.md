@@ -28,9 +28,29 @@ baseUrl = http://localhost:3000/api
 | --- | --- | --- | --- | --- |
 | GET | `/api/health` | 不需登入 | — | 檢查服務 |
 | GET | `/api/auth/me` | 已登入 | — | 查看目前登入身份；Developer 管理操作另有帳戶啟用檢查 |
+| GET | `/api/endpoints` | 已登入 | — | 依登入角色列出 API；Developer 顯示完整目錄 |
 | POST | `/api/logout` | 不需登入 | — | 清除登入 Cookie；不撤銷另外保存的 Bearer Token |
 
 ## 2. 學校帳戶使用
+
+登入後可使用 `GET http://localhost:3000/api/endpoints` 查看 API 清單，不需 Body。一般角色只看到共用及一般學校 API；admin、super_admin 另包含學校管理 API；啟用的 Developer 帳戶看到完整目錄。本機測試端點僅在 Developer 從本機、非 production 查詢時列出。
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "method": "GET",
+      "path": "/api/templates",
+      "description": "查看目前角色可使用的 Template",
+      "access": "school",
+      "scope": "school"
+    }
+  ]
+}
+```
+
+以上僅示範其中一項。scope 區分 common、school、developer、developer-school、test；access 表示登入／權限條件。Developer 看到學校 API 是供查閱，其平台 Cookie 不會因此取得校內角色權限，管理指定學校請使用 developer-school 路徑。列出 Template API 也不代表已取得某個 Template 的使用權；所有端點仍會自行驗證。
 
 「學校管理員」指 admin、super_admin。學校範圍取自驗證後的登入身份，不能以 Body 或 Query 切換成其他學校。
 

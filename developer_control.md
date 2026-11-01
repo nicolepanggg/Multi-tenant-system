@@ -2,6 +2,8 @@
 
 本文件集中說明平台 Developer 的操作。學校帳戶操作請參閱 [create_account.md](create_account.md)。目前提供後端 API／Postman 操作，沒有 Developer 專用前端管理畫面。
 
+Developer 登入後，使用 `GET /api/endpoints`（不需 Body）查看完整 API 目錄，包含 method、path、description、access、scope。此清單會重新檢查 Developer 帳戶是否啟用。學校 API 亦會列出供參考；實際跨校管理請使用 `/api/developer/...` 路徑。完整說明見 [api_list.md](api_list.md)。
+
 Developer 帳戶獨立存於 `developer_accounts`，不屬於學校。學校的 `admin`、`super_admin` 仍只可管理自己學校，不能建立或取得 developer 權限。
 
 平台 Developer 身份的角色代碼統一為 `developer-admin`。受保護的角色代碼只有以下三個，不能透過一般角色匯入 API 建立：
