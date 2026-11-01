@@ -14,7 +14,7 @@ test('repair empty legacy template tables and refuse to discard template data', 
     await repairEmptyTemplateTables(db)
     await db.run("INSERT INTO templates(template_code,template_name) VALUES ('tpl_activity','Activity') ON CONFLICT(template_code) DO UPDATE SET template_name = excluded.template_name")
     const school = await db.get("SELECT id FROM schools WHERE school_code = 'school-a'")
-    await db.run('INSERT INTO school_templates VALUES (?, ?)', school.id, 'tpl_activity')
+    await db.run('INSERT INTO school_templates VALUES (?, ?)', 'school-a', 'tpl_activity')
     assert.deepEqual(await db.all('PRAGMA foreign_key_check'), [])
     await assert.rejects(repairEmptyTemplateTables(db), /contains data/)
     assert.equal((await db.all('SELECT * FROM templates')).length, 1)

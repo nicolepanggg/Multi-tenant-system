@@ -90,7 +90,7 @@ export const registerDeveloperRoutes = (app, { db, auth, appConfig }) => {
   })
   router.get('/school-templates', async (_req, res) => res.json({ success: true, data: await db.all(`
     SELECT s.school_code, st.template_code
-    FROM school_templates AS st JOIN schools AS s ON s.id = st.school_id
+    FROM school_templates AS st JOIN schools AS s ON s.school_code = st.school_code
     ORDER BY s.school_code, st.template_code`) }))
   for (const [method, action] of [['put', 'grant'], ['delete', 'revoke']]) {
     router[method]('/schools/:schoolCode/templates/:code', async (req, res) => {

@@ -14,9 +14,7 @@ export const setSchoolTemplateAccess = (db, action, schoolId, templateCode, temp
     const school = await transaction.get('SELECT school_code FROM schools WHERE id = ?', schoolId)
     if (!school) throw new TypeError('School not found')
     if (action === 'revoke') {
-      await transaction.run(`DELETE FROM role_templates WHERE template_code = ?
-        AND role_id IN (SELECT id FROM roles WHERE school_code = ?)`, code, school.school_code)
-      await transaction.run('DELETE FROM school_templates WHERE school_id = ? AND template_code = ?', schoolId, code)
+      await transaction.run('DELETE FROM school_templates WHERE school_code = ? AND template_code = ?', school.school_code, code)
       return
     }
     if (name) {
@@ -26,8 +24,8 @@ export const setSchoolTemplateAccess = (db, action, schoolId, templateCode, temp
     if (!await transaction.get('SELECT id FROM templates WHERE template_code = ?', code)) {
       throw new TypeError('Template not found; provide its name to create it')
     }
-    await transaction.run(`INSERT INTO school_templates (school_id, template_code) VALUES (?, ?)
-      ON CONFLICT(school_id, template_code) DO NOTHING`, schoolId, code)
+    await transaction.run(`INSERT INTO school_templates (school_code, template_code) VALUES (?, ?)
+      ON CONFLICT(school_code, template_code) DO NOTHING`, school.school_code, code)
   })
 }
 

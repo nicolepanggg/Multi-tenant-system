@@ -91,6 +91,7 @@ node scripts/create-user.js <userCode> <password> [chiName] [role] [schoolCode]
 | `roleCode` | `pm_teacher` |
 | `templateCode` | `tpl_activity`，須已向本校開通 |
 | `temporaryRoleId` | 暫時留空，用於成功刪除測試 |
+| `teacherToken` | 暫時留空；依測試流程的教師登入 script 自動保存 |
 
 Collection 的 Authorization 選擇 **No Auth**。有 JSON 的請求，Body 選擇 **raw → JSON**，使用 `Content-Type: application/json`。
 
@@ -98,54 +99,135 @@ Collection 的 Authorization 選擇 **No Auth**。有 JSON 的請求，Body 選�
 
 開始測試未登入情況前，先清除 Postman 中 `localhost` 的舊登入 Cookie，或先呼叫 logout。
 
-## 3. 按順序測試 routes
+## 3. 分階段測試流程
 
-以下涵蓋全部學校帳戶 API；平台操作另見 [Developer 教學](developer_control.md)。測試前確認本校已開通 templateCode 指定的 Template，否則授權會回傳 `403`，管理員的 Template 清單也不會包含它。測試會修改目前連接的資料庫，請使用測試學校及角色。
+以下流程涵蓋學校帳戶 API；平台操作另見 [Developer 教學](developer_control.md)。先確認 templateCode 已向本校開通，並確認 tpl_not_enabled_for_test 未向本校開通。使用專用測試學校及角色，因為流程會更新帳戶、清除測試角色授權及重設密碼。
 
-依序執行；Body 欄的 A 至 I 對應下方 JSON 範例，`—` 表示選擇 **none**。第 6 步會清除測試角色的手動授權，以便驗證未授權情況。
+Body 欄的 A 至 K 對應下方 JSON，`—` 表示 **none**。按階段依序執行，避免在角色或用戶尚未建立前測試授權。
 
-| 順序 | Method | URL | Body | 預期 |
-| --- | --- | --- | --- | --- |
-| 1 | GET | `{{baseUrl}}/health` | — | 200，success 為 true |
-| 2 | GET | `{{baseUrl}}/auth/me` | — | 清除 Cookie 後 401 |
-| 3 | POST | `{{baseUrl}}/login` | A | 200，管理員登入並設定 Cookie |
-| 4 | GET | `{{baseUrl}}/auth/me` | — | 200，核對 schoolCode、userCode、role |
-| 5 | POST | `{{baseUrl}}/import/roles` | B | 200，failed 為 0；依角色是否存在計入 created 或 updated |
-| 6 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates` | E | 200，清除測試角色授權 |
-| 7 | GET | `{{baseUrl}}/roles` | — | 200，記下 pm_teacher 的 roleId 及 pm_temporary 的 temporaryRoleId |
-| 8 | PATCH | `{{baseUrl}}/update/roles` | C | 200，更新中英文名稱，roleCode 不變 |
-| 9 | POST | `{{baseUrl}}/import/users` | D | 200，建立／更新 postman-teacher |
-| 10 | GET | `{{baseUrl}}/users` | — | 200，只顯示本校用戶，包含新教師 |
-| 11 | GET | `{{baseUrl}}/school/templates` | — | 200，顯示本校已開通清單，roleCodes 包含 admin、super_admin |
-| 12 | GET | `{{baseUrl}}/templates` | — | 200，管理員自動取得本校已開通清單 |
-| 13 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 200，管理員可查看已開通 Template |
-| 14 | POST | `{{baseUrl}}/logout` | — | 200，登出管理員 |
-| 15 | POST | `{{baseUrl}}/login` | F | 200，登入測試教師 |
-| 16 | GET | `{{baseUrl}}/templates` | — | 200，data 為 []，測試角色尚未授權 |
-| 17 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 403，教師未獲角色授權 |
-| 18 | GET | `{{baseUrl}}/school/templates` | — | 403，限管理員 |
-| 19 | POST | `{{baseUrl}}/logout` | — | 200 |
-| 20 | POST | `{{baseUrl}}/login` | A | 200，重新登入管理員 |
-| 21 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates` | G | 200，以角色代碼分配 Template |
-| 22 | PUT | `{{baseUrl}}/roles/{{roleId}}/templates` | G | 200，驗證數字 ID 路徑亦可使用 |
-| 23 | GET | `{{baseUrl}}/school/templates` | — | 200，目標 Template 的 roleCodes 包含 pm_teacher |
-| 24 | DELETE | `{{baseUrl}}/update/roles/{{roleId}}` | — | 409，已有教師引用此角色 |
-| 25 | DELETE | `{{baseUrl}}/update/roles/{{temporaryRoleId}}` | — | 200，刪除未使用的臨時角色 |
-| 26 | POST | `{{baseUrl}}/import/roles` | H | 200，updated 為 1、failed 為 1，report 只列失敗項目 |
-| 27 | POST | `{{baseUrl}}/logout` | — | 200 |
-| 28 | POST | `{{baseUrl}}/login` | F | 200，重新登入教師 |
-| 29 | GET | `{{baseUrl}}/templates` | — | 200，包含已授權的 templateCode |
-| 30 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 200，教師現在可查看 |
-| 31 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates` | E | 403，教師不能分配／清除授權 |
-| 32 | POST | `{{baseUrl}}/logout` | — | 200 |
-| 33 | POST | `{{baseUrl}}/login` | A | 200，重新登入管理員 |
-| 34 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates` | I | 403，不可指派尚未開通的 Template；舊授權保留 |
-| 35 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates` | E | 200，撤銷教師角色授權 |
-| 36 | POST | `{{baseUrl}}/logout` | — | 200 |
-| 37 | POST | `{{baseUrl}}/login` | F | 200 |
-| 38 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 403，撤銷已生效，無需重新登入才生效 |
-| 39 | POST | `{{baseUrl}}/logout` | — | 200 |
-| 40 | GET | `{{baseUrl}}/auth/me` | — | 401，確認已登出 |
+### 測試身份設定
+
+為驗證「老師不用重新登入，授權變更也立即生效」，此流程同時保留管理員及教師兩份登入：
+
+- **管理員**：Authorization 選 No Auth，啟用 Cookie jar，使用管理員登入 Cookie。
+- **教師**：Authorization 選 Bearer Token，Token 填 `{{teacherToken}}`。後端會優先使用此 Token，不受管理員 Cookie 影響。
+- **未登入**：Authorization 選 No Auth，並在請求 Settings 停用 Cookie jar，勿手動帶 Cookie／Authorization Header。
+
+第一次教師登入後，在該登入請求的 Post-response script 貼上以下程式，從登入回應的 Set-Cookie 保存教師 Token（登入 JSON 本身不會回傳 Token）：
+
+```javascript
+pm.test('Teacher login succeeded', function () {
+  pm.response.to.have.status(200);
+  const cookie = pm.response.headers.all()
+    .find(header => header.key.toLowerCase() === 'set-cookie');
+  pm.expect(cookie).to.exist;
+  const pair = cookie.value.split(';')[0];
+  const token = decodeURIComponent(pair.slice(pair.indexOf('=') + 1));
+  pm.collectionVariables.set('teacherToken', token);
+});
+```
+
+登入請求本身一律用 No Auth。只有成功的教師登入請求使用上述 script；管理員登入不可使用，否則會覆蓋 teacherToken。Token 僅供此手動測試，請勿提交到版本庫或分享。
+
+### 階段一：管理員登入及建立測試資料
+
+| 順序 | 身份 | Method | URL | Body | 預期 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 未登入 | GET | `{{baseUrl}}/health` | — | 200，success 為 true |
+| 2 | 未登入 | GET | `{{baseUrl}}/auth/me` | — | 401 |
+| 3 | 登入請求 | POST | `{{baseUrl}}/login` | A | 200，取得管理員 Cookie |
+| 4 | 管理員 | GET | `{{baseUrl}}/auth/me` | — | 200，核對學校及管理員身份 |
+| 5 | 管理員 | POST | `{{baseUrl}}/import/roles` | B | 200，failed 為 0 |
+| 6 | 管理員 | GET | `{{baseUrl}}/roles` | — | 找到 pm_teacher、pm_temporary，保存 roleId、temporaryRoleId |
+| 7 | 管理員 | PATCH | `{{baseUrl}}/update/roles` | C | 200，中英文名稱更新，roleCode 不變 |
+| 8 | 管理員 | POST | `{{baseUrl}}/import/users` | D | 200，建立／更新 postman-teacher |
+| 9 | 管理員 | GET | `{{baseUrl}}/users` | — | 200，只列本校用戶，教師 role 為 pm_teacher |
+| 10 | 管理員 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates` | E | 200，清除測試角色的全部手動授權 |
+| 11 | 管理員 | GET | `{{baseUrl}}/school/templates` | — | 已開通 Template 包含 admin、super_admin，但不含 pm_teacher |
+| 12 | 管理員 | GET | `{{baseUrl}}/templates` | — | 200，自動取得本校已開通清單 |
+| 13 | 管理員 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 200 |
+
+### 階段二：保存教師登入，驗證未授權及管理限制
+
+| 順序 | 身份 | Method | URL | Body | 預期 |
+| --- | --- | --- | --- | --- | --- |
+| 14 | 登入請求 | POST | `{{baseUrl}}/login` | F | 200；執行 script 保存 teacherToken |
+| 15 | 教師 | GET | `{{baseUrl}}/templates` | — | 200，data 為 [] |
+| 16 | 教師 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 403，角色尚未獲授權 |
+| 17 | 教師 | GET | `{{baseUrl}}/school/templates` | — | 403，限管理員 |
+| 18 | 教師 | DELETE | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates/{{templateCode}}` | — | 403，教師不能管理授權 |
+| 19 | 登入請求 | POST | `{{baseUrl}}/login` | A | 200，Cookie 切回管理員，teacherToken 保留 |
+
+### 階段三：授權、完整替換及即時撤銷
+
+以下教師請求繼續使用第 14 步取得的 teacherToken，不重新登入。
+
+| 順序 | 身份 | Method | URL | Body | 預期 |
+| --- | --- | --- | --- | --- | --- |
+| 20 | 管理員 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates/{{templateCode}}` | — | 200，新增單項授權；重送仍 200 |
+| 21 | 管理員 | GET | `{{baseUrl}}/school/templates` | — | 目標 Template 的 roleCodes 包含 pm_teacher |
+| 22 | 教師 | GET | `{{baseUrl}}/templates` | — | 200，清單包含目標 Template |
+| 23 | 教師 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 200，原登入立即獲得使用權 |
+| 24 | 管理員 | PUT | `{{baseUrl}}/roles/{{roleId}}/templates` | G | 200，驗證數字 ID 完整替換 API |
+| 25 | 管理員 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates` | I | 403，未開通的 Template 不可指派 |
+| 26 | 教師 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 200，失敗的 PUT 沒有清除舊授權 |
+| 27 | 管理員 | DELETE | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates/{{templateCode}}` | — | 200，只撤銷指定授權；重送仍 200 |
+| 28 | 教師 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 403，原登入立即失去使用權 |
+| 29 | 管理員 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 200，管理員仍有自動使用權 |
+
+如有第二個本校已開通的 Template，可先單項授權它，再重複第 20、27 步，確認第二個 Template 的授權保持不變。
+
+### 階段四：角色刪除及逐筆匯入報告
+
+| 順序 | 身份 | Method | URL | Body | 預期 |
+| --- | --- | --- | --- | --- | --- |
+| 30 | 管理員 | DELETE | `{{baseUrl}}/update/roles/{{roleId}}` | — | 409，仍有教師使用此角色 |
+| 31 | 管理員 | DELETE | `{{baseUrl}}/update/roles/{{temporaryRoleId}}` | — | 200，臨時角色未被用戶使用 |
+| 32 | 管理員 | POST | `{{baseUrl}}/import/roles` | H | 200，updated 為 1、failed 為 1，report 只列失敗資料 |
+
+### 階段五：只重設密碼，確認舊登入失效
+
+teacherToken 仍保留第 14 步的登入。不要在重設前重新登入教師，亦不要再次匯入教師帳戶，因為匯入密碼本身也會撤銷舊登入。
+
+| 順序 | 身份 | Method | URL | Body | 預期 |
+| --- | --- | --- | --- | --- | --- |
+| 33 | 管理員 | PATCH | `{{baseUrl}}/users/postman-teacher/password` | J | 200，只重設密碼並撤銷教師舊登入 |
+| 34 | 教師（舊 Token） | GET | `{{baseUrl}}/auth/me` | — | 401，舊登入失效 |
+| 35 | 管理員 | GET | `{{baseUrl}}/auth/me` | — | 200，管理員登入不受影響 |
+| 36 | 登入請求 | POST | `{{baseUrl}}/login` | F | 401，舊密碼不可登入；此失敗請求不要執行保存 Token script |
+| 37 | 登入請求 | POST | `{{baseUrl}}/login` | K | 200，新密碼可登入；執行 script 更新 teacherToken |
+| 38 | 教師（新 Token） | GET | `{{baseUrl}}/auth/me` | — | 200，角色及姓名保留 |
+| 39 | 教師 | GET | `{{baseUrl}}/templates/{{templateCode}}` | — | 403，重設密碼不會恢復已撤銷的 Template 授權 |
+| 40 | 目前 Cookie | POST | `{{baseUrl}}/logout` | — | 200，清除第 37 步的教師 Cookie |
+| 41 | 未登入 | GET | `{{baseUrl}}/auth/me` | — | 401 |
+
+最後刪除 Collection 中的 teacherToken。logout 只清除 Cookie，不會撤銷另外保存的 Bearer Token；第 34 步的失效是由重設密碼造成。重新執行整個流程時，第 8 步會把測試教師密碼重設回 D 的值，第 5 步會重新建立已刪除的臨時角色；請重新取得角色 ID。
+
+### Template 授權操作速查
+
+| 操作 | Method | URL | Body |
+| --- | --- | --- | --- |
+| 新增單項授權 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates/{{templateCode}}` | none |
+| 移除單項授權 | DELETE | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates/{{templateCode}}` | none |
+| 完整替換授權清單 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates` | `{"templateCodes":["tpl_activity"]}` |
+| 清除全部手動授權 | PUT | `{{baseUrl}}/roles/by-code/{{roleCode}}/templates` | `{"templateCodes":[]}` |
+| 用數字角色 ID 完整替換清單 | PUT | `{{baseUrl}}/roles/{{roleId}}/templates` | `{"templateCodes":["tpl_activity"]}` |
+
+單項新增成功的回應範例：
+
+```json
+{
+  "success": true,
+  "data": {
+    "roleId": 123,
+    "roleCode": "teacher",
+    "templateCode": "tpl_activity",
+    "action": "granted"
+  }
+}
+```
+
+單項 DELETE 回傳相同結構，action 為 `revoked`。roleId、roleCode 及 templateCode 依實際資料回傳。DELETE 只移除角色的手動授權，不會刪除 Template 或撤銷學校開通權限。
 
 ### 表格使用的 JSON Body
 
@@ -170,14 +252,14 @@ Collection 的 Authorization 選擇 **No Auth**。有 JSON 的請求，Body 選�
 ]
 ```
 
-批次匯入不回傳成功角色的 ID，請在第 7 步用 GET /roles 的 data 陣列找到對應 roleCode，將 roleId 存入 Collection 變數。pm_temporary 必須沒有任何用戶或 Template 授權引用，才可在第 25 步成功刪除。
+批次匯入不回傳成功角色的 ID，請在第 6 步用 GET /roles 的 data 陣列找到對應 roleCode，將 roleId 存入 Collection 變數。pm_temporary 必須沒有用戶引用，才可在第 31 步成功刪除；若有手動 Template 授權，刪除角色時會自動清除。
 
 **C：修改角色名稱**
 
 ```json
 {
   "id": {{roleId}},
-  "roleName": "Postman Teacher",
+  "roleName": "t000001",
   "roleName_chi": "測試教師"
 }
 ```
@@ -188,7 +270,7 @@ Collection 的 Authorization 選擇 **No Auth**。有 JSON 的請求，Body 選�
 {
   "userCode": "postman-teacher",
   "chiName": "測試教師",
-  "engName": "Postman Teacher",
+  "engName": "t000001",
   "role": "{{roleCode}}",
   "password": "TeacherTest123!",
   "isActive": true
@@ -223,7 +305,7 @@ Collection 的 Authorization 選擇 **No Auth**。有 JSON 的請求，Body 選�
 
 ```json
 [
-  { "roleCode": "pm_teacher", "roleName": "Postman Teacher", "roleName_chi": "測試教師" },
+  { "roleCode": "pm_teacher", "roleName": "t000001", "roleName_chi": "測試教師" },
   { "roleCode": "pm_invalid" }
 ]
 ```
@@ -260,6 +342,26 @@ roleName 在 roleCode 之前驗證，因此此例 report 的 roleCode 為 null�
   "data": { "templateCode": "tpl_activity", "templateName": "活動紀錄" }
 }
 ```
+
+**J：只重設測試教師的密碼**
+
+```json
+{
+  "password": "TeacherReset123!"
+}
+```
+
+**K：用重設後的新密碼登入教師**
+
+```json
+{
+  "schoolCode": "{{schoolCode}}",
+  "userCode": "postman-teacher",
+  "password": "TeacherReset123!"
+}
+```
+
+以上密碼僅供測試。J 不會改變教師角色、姓名或 Template 授權。
 
 ### 各 API 的補充說明
 
@@ -335,7 +437,7 @@ pm.test('Role created successfully', function () {
 ```json
 {
   "id": {{roleId}},
-  "roleName": "Postman Teacher",
+  "roleName": "t000001",
   "roleName_chi": "測試教師"
 }
 ```
@@ -356,6 +458,42 @@ pm.test('Role created successfully', function () {
 ```
 
 同校相同 `userCode` 會更新既有資料及密碼。管理員帳戶必須使用本機腳本建立或管理，不能透過此 API 匯入。
+
+### 只重設老師密碼：PATCH `/users/:userCode/password`
+
+先以老師所屬學校的 admin 或 super_admin 登入，Postman 使用登入 Cookie，Authorization 選 **No Auth**：
+
+```http
+PATCH http://localhost:3000/api/users/t000001/password
+```
+
+Body 選 **raw → JSON**，只需提交新密碼：
+
+```json
+{
+  "password": "YOUR_NEW_PASSWORD"
+}
+```
+
+userCode 已在 URL，不需再填姓名、角色或啟用狀態。API 只更新 password_hash、update_at 及用於撤銷登入的 session_version；額外提交其他個人資料不會修改它們。
+
+成功回應：
+
+```json
+{
+  "success": true,
+  "data": {
+    "userCode": "t000001",
+    "message": "Password reset; existing sessions revoked"
+  }
+}
+```
+
+只可重設本校一般用戶；不存在或只屬於其他學校的帳戶回傳 `404`，受保護管理員帳戶回傳 `403`，空密碼或格式錯誤回傳 `400`。未登入回傳 `401`，老師自行呼叫此管理 API 回傳 `403`。
+
+驗證方式：先保留老師的舊登入 Cookie，以管理員使用另一個 Cookie jar 重設密碼；老師的舊登入再呼叫 `/auth/me` 應回傳 `401`。舊密碼登入應失敗，新密碼登入後應可正常查看自己的資料及獲授權 Template。其他用戶及學校的登入不受影響。
+
+後端啟動會自動為既有 users 表新增 session_version 欄位。密碼重設後必須重新登入；透過用戶匯入或本機建立帳戶腳本更新密碼，也會使該帳戶舊登入失效。此 API 不會實際重設帳戶密碼，直到你送出 PATCH 請求。
 
 ## 4. 失敗及權限測試
 
@@ -438,7 +576,35 @@ npm run test:all
 
 ### 學校管理員分配角色
 
-管理員在 Postman 登入後，使用 `GET {{baseUrl}}/school/templates` 查看該校已開通的 Template，再使用 `GET {{baseUrl}}/roles` 取得目標角色的 `roleCode`（例如 teacher）。
+#### 1. 登入老師所屬學校的管理員
+
+使用該校的 admin 或 super_admin 帳戶。Postman 的 Authorization 選 **No Auth**，Body 選 **raw → JSON**，保持 Cookie jar 啟用。以下完整網址也可用 `{{baseUrl}}`（`http://localhost:3000/api`）替代前綴。
+
+```http
+POST http://localhost:3000/api/login
+```
+
+```json
+{
+  "schoolCode": "octopus-school",
+  "userCode": "administrator",
+  "password": "YOUR_SCHOOL_ADMIN_PASSWORD"
+}
+```
+
+請替換為實際學校、管理員帳戶及密碼。登入成功後，Postman 會自動帶上登入 Cookie。
+
+#### 2. 確認已開通的 Template 及老師角色
+
+```http
+GET http://localhost:3000/api/school/templates
+```
+
+```http
+GET http://localhost:3000/api/roles
+```
+
+兩個 GET 均無需 Body。確認 tpl_activity 已在學校開通清單中，並取得老師所屬角色的 roleCode。以下以 teacher 為例；若老師的角色是 pm_teacher，請改用 pm_teacher。可用 `GET /api/users` 確認老師帳戶的 role。
 
 每個 Template 的 `roleCodes` 列出目前獲授權使用它的本校角色，例如：
 
@@ -457,9 +623,31 @@ npm run test:all
 
 `admin` 及 `super_admin` 自動取得本校已開通的所有 Template 權限，因此即使尚未手動分配角色，`roleCodes` 也會包含這兩個角色。此清單表示角色的使用權限，不代表目前有人正在操作；不會包含其他學校的角色。此 API 限學校管理員使用。
 
+#### 3. 授權給老師角色
+
 ```http
-PUT {{baseUrl}}/roles/by-code/{{roleCode}}/templates
+PUT http://localhost:3000/api/roles/by-code/teacher/templates/tpl_activity
 ```
+
+新增單一授權不需 Body，Postman 選 **none**。只加入 tpl_activity，不影響該角色其他 Template 授權。再次提交相同請求仍回傳 `200`，不會建立重複授權。
+
+移除單一授權也不需 Body：
+
+```http
+DELETE http://localhost:3000/api/roles/by-code/teacher/templates/tpl_activity
+```
+
+只移除 tpl_activity；其他 Template 及其他學校授權保留。即使該角色原本沒有這項手動授權，也回傳 `200`。角色不存在時回傳 `404`。admin、super_admin 的自動權限不受移除手動授權影響。
+
+#### 完整替換授權清單（保留原有 API）
+
+如果需要一次設定角色的完整清單，使用不含 templateCode 的路徑：
+
+```http
+PUT http://localhost:3000/api/roles/by-code/teacher/templates
+```
+
+此時 Body 選 **raw → JSON**：
 
 ```json
 {
@@ -469,7 +657,23 @@ PUT {{baseUrl}}/roles/by-code/{{roleCode}}/templates
 
 此請求會完整替換該角色的手動 Template 清單，傳入 `[]` 可清除手動授權。admin、super_admin 的自動權限不受此操作影響。不能指派其他學校的角色或尚未開通的 Template；失敗時原有清單保持不變。
 
-例如角色代碼為 teacher，使用 `PUT {{baseUrl}}/roles/by-code/teacher/templates`。後端以登入帳戶的 schoolCode 及 URL 的 roleCode 共同識別角色；同代碼的其他學校角色不受影響。Postman 可新增 Collection 變數 `roleCode`，值填入目標角色代碼。舊的 `PUT {{baseUrl}}/roles/{{roleId}}/templates` 仍支援數字角色 ID，不能直接將該路徑的 roleId 換成角色代碼。
+授權會套用到本校所有屬於 teacher 角色的老師，而非只套用到某一個帳戶。如果需保留其他 Template，請把要保留的全部代碼一併列出，例如：
+
+```json
+{
+  "templateCodes": ["tpl_activity", "tpl_academic"]
+}
+```
+
+兩個 Template 都必須已向本校開通。
+
+後端以登入帳戶的 schoolCode 及 URL 的 roleCode 共同識別角色；同代碼的其他學校角色不受影響。Postman 可新增 Collection 變數 `roleCode`，值填入目標角色代碼。舊的 `PUT {{baseUrl}}/roles/{{roleId}}/templates` 仍支援以數字角色 ID 完整替換清單，不能直接將該路徑的 roleId 換成角色代碼。
+
+#### 4. 驗證授權結果
+
+PUT 成功回傳 `200` 後，再使用 `GET /api/school/templates`，確認 tpl_activity 的 roleCodes 包含 teacher。授權立即生效，已登入的老師不需重新登入。
+
+要從老師身份驗證，可使用老師現有 Cookie，或切換為老師帳戶登入，呼叫 `GET /api/templates` 應看到 tpl_activity，`GET /api/templates/tpl_activity` 應回傳 `200`。在同一個 Postman Cookie jar 切換登入會取代管理員身份；繼續管理操作前需重新登入管理員。
 
 使用者登入後，`GET {{baseUrl}}/templates` 列出可使用的 Template。`admin` 及 `super_admin` 自動取得本校已開通的全部 Template；其他角色仍須個別角色授權。`GET {{baseUrl}}/templates/tpl_activity` 使用相同規則。尚未向本校開通的 Template 一律不可使用，目前沒有 Template 內容或填寫資料 API。
 

@@ -32,6 +32,7 @@ export const registerAuthRoutes = (app, { db, auth, appConfig = config }) => {
           strn: user.user_code,
           account_type: user.role_code,
           name: user.chi_name,
+          sessionVersion: user.session_version ?? 0,
           userId: user.id,
           schoolCode: user.school_code,
           userCode: user.user_code,

@@ -1,0 +1,160 @@
+# API 清單
+
+本清單依目前後端路由整理。測試流程見 [學校帳戶教學](create_account.md) 及 [Developer 教學](developer_control.md)。
+
+## 網址、身份與參數
+
+```text
+baseUrl = http://localhost:3000/api
+```
+
+以下表格已包含 `/api`，直接在路徑前加上 `http://localhost:3000` 即可。若使用 Postman 的 `{{baseUrl}}`，請移除表格路徑開頭的 `/api`，避免重複。
+
+| 路由參數 | 範例 | 意義 |
+| --- | --- | --- |
+| `:schoolCode` | `octopus-school` | 學校代碼，不是數字 school ID |
+| `:userCode` | `t000001` | 用戶登入代碼 |
+| `:roleCode` | `teacher` | 角色代碼 |
+| `:id` | `123` | 角色的數字 ID，由 GET /roles 取得 |
+| `:code`、`:templateCode` | `tpl_activity` | Template 代碼 |
+
+實際 URL 請以真實值取代參數，不保留冒號。登入使用 HttpOnly Cookie；Postman 可選 No Auth 並啟用 Cookie jar。Bearer Token 亦可使用，後端優先驗證 Authorization Header 中的 Token。同一 Cookie jar 切換帳戶會取代之前的登入。
+
+表格中的 `—` 表示不需 Body，Postman 選 none；JSON Body 選 raw → JSON。
+
+## 1. 共用 API
+
+| Method | 路徑 | 權限 | Body | 用途 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/health` | 不需登入 | — | 檢查服務 |
+| GET | `/api/auth/me` | 已登入 | — | 查看目前登入身份；Developer 管理操作另有帳戶啟用檢查 |
+| POST | `/api/logout` | 不需登入 | — | 清除登入 Cookie；不撤銷另外保存的 Bearer Token |
+
+## 2. 學校帳戶使用
+
+「學校管理員」指 admin、super_admin。學校範圍取自驗證後的登入身份，不能以 Body 或 Query 切換成其他學校。
+
+### 登入、用戶及角色
+
+| Method | 路徑 | 權限 | JSON Body 範例 | 用途 |
+| --- | --- | --- | --- | --- |
+| POST | `/api/login` | 不需登入 | `{"schoolCode":"octopus-school","userCode":"administrator","password":"YOUR_PASSWORD"}` | 學校帳戶登入 |
+| GET | `/api/users` | 學校管理員 | — | 列出本校用戶，不包含密碼雜湊 |
+| POST | `/api/import/users` | 學校管理員 | `{"userCode":"t000001","chiName":"教師甲","engName":"Teacher A","role":"teacher","password":"YOUR_PASSWORD","isActive":true}` | 新增／更新本校一般用戶；單一物件，不能建立／更新受保護管理員 |
+| PATCH | `/api/users/:userCode/password` | 學校管理員 | `{"password":"YOUR_NEW_PASSWORD"}` | 只重設本校一般用戶密碼，保留其他資料，撤銷該用戶舊登入 |
+| GET | `/api/roles` | 本校已登入用戶 | — | 列出本校角色，含 roleId、roleCode、roleName、roleName_chi、isProtected |
+| POST | `/api/import/roles` | 學校管理員 | `{"roleCode":"teacher","roleName":"Teacher","roleName_chi":"教師"}` | 按本校 roleCode 新增／更新；支援單筆或 1–200 筆陣列 |
+| PATCH | `/api/update/roles` | 學校管理員 | `{"id":123,"roleName":"Class Teacher","roleName_chi":"班主任"}` | 更新自訂角色名稱，保留 roleCode |
+| DELETE | `/api/update/roles/:id` | 學校管理員 | — | 刪除本校未被用戶使用的自訂角色；自動清除其手動 Template 授權 |
+
+roleName 必填；roleName_chi 選填，省略時保留既有中文名稱，null 或空字串可清空。匯入角色若省略 roleCode，會由 roleName 轉小寫並將空白換成底線。admin、super_admin、developer-admin 不可透過角色 API 新增、改名或刪除。
+
+用戶匯入以本校 userCode 識別，更新時須提供完整必填資料，並會更新密碼。若只要更新密碼，使用專用 PATCH API。一般用戶密碼更新後，舊 Cookie／Bearer Token 都會失效。
+
+### Template 查詢及角色授權
+
+| Method | 路徑 | 權限 | JSON Body 範例 | 用途 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/school/templates` | 學校管理員 | — | 查看本校已開通的 Template，roleCodes 顯示有權使用的本校角色 |
+| GET | `/api/templates` | 本校已登入用戶 | — | 列出該用戶可使用的 Template |
+| GET | `/api/templates/:code` | 本校已登入且有使用權 | — | 查看指定 Template 的代碼及名稱，無權時 403 |
+| PUT | `/api/roles/by-code/:roleCode/templates/:templateCode` | 學校管理員 | — | 新增單項手動授權，保留其他授權 |
+| DELETE | `/api/roles/by-code/:roleCode/templates/:templateCode` | 學校管理員 | — | 移除單項手動授權，保留其他授權 |
+| PUT | `/api/roles/by-code/:roleCode/templates` | 學校管理員 | `{"templateCodes":["tpl_activity"]}` | 完整替換角色手動授權清單；[] 清除全部手動授權 |
+| PUT | `/api/roles/:id/templates` | 學校管理員 | `{"templateCodes":["tpl_activity"]}` | 以數字角色 ID 完整替換手動授權清單 |
+
+Template 必須已向本校開通，角色亦須屬於本校。admin、super_admin 自動取得本校已開通的全部 Template 使用權；其他角色需要手動授權。單項 PUT／DELETE 可重複執行，角色存在時移除未授權項目也回傳 200。移除管理員的手動授權不會撤銷其自動權限。
+
+目前 Template API 管理代碼、名稱及授權，沒有 Template 內容或填寫資料 API。
+
+## 3. Developer 使用
+
+Developer 帳戶獨立於學校，角色為 developer-admin。除登入外，下列管理 API 均要求已驗證且仍啟用的 Developer 帳戶；學校 admin、super_admin 不可使用。
+
+### 平台及學校開通管理
+
+| Method | 路徑 | JSON Body 範例 | 用途 |
+| --- | --- | --- | --- |
+| POST | `/api/developer/login` | `{"userCode":"developer-admin","password":"YOUR_PASSWORD"}` | Developer 登入，不需 schoolCode |
+| GET | `/api/developer/schools` | — | 列出所有學校 |
+| POST | `/api/developer/import/schools` | `{"school_code":"school-a","school_name_chi":"學校甲","school_name_eng":"School A"}` | 按 school_code 新增／更新名稱；支援單筆或 1–200 筆陣列，建立學校基本角色 |
+| PATCH | `/api/developer/schools/:schoolCode` | `{"status":0}` | 0 停用、1 啟用學校 |
+| GET | `/api/developer/templates` | — | 查看全平台 Template |
+| POST | `/api/developer/import/templates` | `{"templateCode":"tpl_activity","templateName":"活動紀錄"}` | 按 templateCode 新增／更新全平台 Template；單一物件 |
+| DELETE | `/api/developer/templates/:code` | — | 刪除全平台 Template，同步清除相關學校及角色授權 |
+| GET | `/api/developer/school-templates` | — | 列出所有學校授權，回傳 school_code、template_code |
+| PUT | `/api/developer/schools/:schoolCode/templates/:code` | — | 向指定學校開通既有 Template |
+| DELETE | `/api/developer/schools/:schoolCode/templates/:code` | — | 撤銷學校開通權，資料庫自動清除該校相關角色授權 |
+
+學校 school_name_eng 選填，更新時省略保留原值，null 或空字串清空。舊欄位 schoolCode、schoolNameChi（或 schoolName）、schoolNameEng 仍支援。重新開通學校 Template 不會恢復舊手動角色授權，但 admin、super_admin 自動恢復使用權。
+
+### 指定學校的用戶、角色及授權管理
+
+下列 URL 的 schoolCode 指定操作學校。Body 格式與學校 API 相同，資料範圍以 URL 為準。
+
+| Method | 路徑 | JSON Body 範例 | 用途 |
+| --- | --- | --- | --- |
+| GET | `/api/developer/schools/:schoolCode/users` | — | 查看指定學校用戶 |
+| POST | `/api/developer/schools/:schoolCode/import/users` | `{"userCode":"administrator","chiName":"管理員","role":"admin","password":"YOUR_PASSWORD","isActive":true}` | 新增／更新用戶；Developer 亦可管理該校 admin、super_admin |
+| PATCH | `/api/developer/schools/:schoolCode/users/:userCode/password` | `{"password":"YOUR_NEW_PASSWORD"}` | 只重設一般用戶密碼；此專用 API 同樣拒絕受保護帳戶 |
+| GET | `/api/developer/schools/:schoolCode/roles` | — | 查看指定學校角色 |
+| POST | `/api/developer/schools/:schoolCode/import/roles` | `{"roleCode":"teacher","roleName":"Teacher","roleName_chi":"教師"}` | 單筆／批次新增或更新自訂角色 |
+| PATCH | `/api/developer/schools/:schoolCode/update/roles` | `{"id":123,"roleName":"Class Teacher","roleName_chi":"班主任"}` | 修改指定學校的自訂角色名稱 |
+| DELETE | `/api/developer/schools/:schoolCode/update/roles/:id` | — | 刪除指定學校未被用戶使用的自訂角色 |
+| GET | `/api/developer/schools/:schoolCode/school/templates` | — | 查看該校已開通 Template 及 roleCodes |
+| PUT | `/api/developer/schools/:schoolCode/roles/by-code/:roleCode/templates/:templateCode` | — | 新增該校角色的單項手動授權 |
+| DELETE | `/api/developer/schools/:schoolCode/roles/by-code/:roleCode/templates/:templateCode` | — | 移除該校角色的單項手動授權 |
+| PUT | `/api/developer/schools/:schoolCode/roles/by-code/:roleCode/templates` | `{"templateCodes":["tpl_activity"]}` | 以代碼完整替換該校角色的手動授權 |
+| PUT | `/api/developer/schools/:schoolCode/roles/:id/templates` | `{"templateCodes":["tpl_activity"]}` | 以 ID 完整替換該校角色的手動授權 |
+| GET | `/api/developer/schools/:schoolCode/templates` | — | 共用路由提供的角色可用清單；依目前 Developer 角色計算，不代表全校清單 |
+| GET | `/api/developer/schools/:schoolCode/templates/:code` | — | 共用路由仍檢查目前角色使用權；通常回傳 403，平台查詢請用 /api/developer/templates |
+
+最後兩條由共用 Template 路由提供；Developer 平台身份不是校內角色，查看全校開通清單應使用 `/api/developer/schools/:schoolCode/school/templates`。
+
+## 4. 批次匯入回應
+
+角色匯入及 Developer 學校匯入支援 1–200 筆陣列，每筆獨立儲存。失敗只回滾該筆，回傳 HTTP 200 及統計；全部成功時省略 report。以下為角色範例：
+
+```json
+{
+  "success": false,
+  "total": 3,
+  "created": 1,
+  "updated": 1,
+  "failed": 1,
+  "report": [
+    {
+      "row": 3,
+      "roleCode": "admin",
+      "success": false,
+      "reason": "Protected role codes cannot be imported"
+    }
+  ],
+  "requestId": "請求識別碼"
+}
+```
+
+學校匯入 report 使用 school_code 識別失敗學校；row 由 1 開始。角色尚未取得有效代碼前驗證失敗時 roleCode 可能為 null。相同批次重複識別代碼的後續項目會失敗。空陣列、超過上限或整份 JSON 無法解析時回傳 400，不進入逐筆處理。
+
+## 5. 本機開發測試專用
+
+| Method | 路徑 | Body | 限制 |
+| --- | --- | --- | --- |
+| GET | `/api/test/generate-token/:role` | — | 僅本機及非 production；role 可為 teacher、observer、admin、super_admin |
+
+回傳 default 學校的測試 Bearer Token，有效期 1 小時。這不是帳戶建立或正常登入 API。
+
+## 6. 常見狀態與功能範圍
+
+| HTTP | 意義 |
+| --- | --- |
+| 200 | 操作成功，或批次已處理；批次仍須檢查 failed／report |
+| 400 | Body／參數無效或 JSON 格式錯誤 |
+| 401 | 未登入、登入資料錯誤、帳戶／學校停用，或密碼更新後舊登入失效 |
+| 403 | 無管理／Template 權限，或操作受保護帳戶／角色 |
+| 404 | 指定學校、角色或用戶不存在於操作範圍，或 API 路徑不存在 |
+| 409 | 刪除仍被用戶使用的角色；其他外鍵衝突也可能阻止刪除 |
+| 429 | 登入請求超過限流 |
+| 500 | 非預期後端錯誤，可用 requestId 對照日誌 |
+
+目前沒有刪除學校／用戶、一般用戶自行修改密碼或 HTTP 建立 Developer 帳戶的 API。用戶可透過完整匯入設定 isActive 為 false；學校透過 status 停用。Developer 帳戶使用本機 create-developer.js 建立，見 Developer 教學。

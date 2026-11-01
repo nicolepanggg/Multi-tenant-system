@@ -76,7 +76,7 @@ export const registerImportRoutes = (app, { db, auth }) => {
         `INSERT INTO users (school_code, user_code, chi_name, eng_name, role_code, is_active, password_hash)
          VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT DO UPDATE SET chi_name = excluded.chi_name, eng_name = excluded.eng_name,
-           role_code = excluded.role_code, is_active = excluded.is_active, password_hash = excluded.password_hash`,
+           role_code = excluded.role_code, is_active = excluded.is_active, password_hash = excluded.password_hash, session_version = users.session_version + 1`,
         request.user.schoolCode,
         userCode,
         chiName,

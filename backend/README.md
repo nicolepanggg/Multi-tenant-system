@@ -2,6 +2,8 @@
 
 The API uses Express, SQLite, and signed JWTs. Browser login stores the JWT in an HttpOnly cookie; local automated tests may use a Bearer token. `index.js` starts the service; `app.js` exports the application factory used by tests.
 
+School administrators can reset an ordinary same-school user's password with `PATCH /api/users/:userCode/password` and `{ "password": "new password" }`. It preserves profile fields, rejects protected accounts, and increments users.session_version to invalidate that user's previous cookies and Bearer tokens. School authentication checks active account/school status and the token's sessionVersion against the database; older tokens default to version 0. User imports and local administrator password updates also increment the version. Startup adds the column to existing databases. Local test tokens (userId 0) remain a non-production testing exception.
+
 ## Database
 
 The backend uses SQLite only. Run Node.js 22.13 or later and set these values in `backend/.env`, then start the backend from `backend/`:
@@ -17,7 +19,7 @@ SQLite uses the built-in `node:sqlite` module, which may emit an experimental wa
 
 Roles and account codes are unique within each school. A user's role must belong to the same school. Login now requires `{ schoolCode, userCode, password }`; successful responses and signed JWTs include `schoolCode`. Role and user APIs use the school from the verified JWT and ignore attempts to select another school through request bodies. Both `admin` and `super_admin` are school-scoped; neither grants platform-wide access. Legacy tokens without a school are rejected, so sign in again after upgrading.
 
-Startup creates the current multi-school tables and seeds the default school and its administrator roles. This new-system setup has no legacy migrations or migration-history table. Existing tables are not altered by `CREATE TABLE IF NOT EXISTS`; an older development database must be rebuilt separately or upgraded manually. Initialization never deletes an existing database.
+Startup creates the current multi-school tables and seeds the default school and its administrator roles. It adds the optional role_name_chi column to older role tables and migrates ID-based template grants to school/role codes. Before converting grants in a file database, it creates a `.backup-grants-<timestamp>` snapshot. Migration is transactional and rejects invalid legacy grants rather than silently deleting them or enabling templates for new schools. Other legacy schema changes still require their specific repair scripts. Initialization never deletes an existing database.
 
 From `backend/`, create a school and its first administrator with:
 
@@ -33,10 +35,15 @@ Route naming rule: every POST endpoint that imports business data must start wit
 
 Template access uses two grants: developers enable a template for a school ID with `node scripts/template-access.js grant <schoolId> <templateCode> [templateName]`; school administrators assign enabled templates to their own roles. `node scripts/template-access.js list` lists school IDs; `revoke` removes the school grant and its role assignments. Platform developer accounts can also manage grants through the authenticated `/api/developer` API; see the developer guide. See [the setup guide](../developer_control.md).
 
+Database foreign keys enforce `templates → school_templates → role_templates`. School grants use `(school_code, template_code)`; role grants use `(school_code, role_code, template_code)` and reference both the same-school role and school entitlement. Deleting a school entitlement or role cascades to its role grants. `admin` and `super_admin` automatically access their school's enabled templates without explicit role grant rows. See [the Mermaid class diagram](db/schema.mmd).
+
 | Method | Template endpoint | Behavior |
 | --- | --- | --- |
 | GET | `/api/school/templates` | Administrators list developer-enabled templates for their school. |
 | PUT | `/api/roles/:id/templates` | Administrators replace a same-school role's template grants with `{ "templateCodes": [...] }`; `[]` clears them. |
+| PUT | `/api/roles/by-code/:roleCode/templates` | Replace the same-school role's complete manual grant list. |
+| PUT | `/api/roles/by-code/:roleCode/templates/:templateCode` | Grant one enabled template; no body; idempotent. |
+| DELETE | `/api/roles/by-code/:roleCode/templates/:templateCode` | Revoke one manual grant; no body; idempotent; other grants remain. Automatic administrator access remains. |
 | GET | `/api/templates` | Users list the intersection of school and role grants. |
 | GET | `/api/templates/:code` | Users read template metadata after both grants are checked; otherwise 403. Future content endpoints must enforce the same checks. |
 

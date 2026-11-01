@@ -62,6 +62,8 @@ Postman 使用 **POST** `{{baseUrl}}/developer/login`，Body 選 raw JSON（不�
 | DELETE | `/schools/school-a/update/roles/:id` | 刪除未使用的自訂角色，例如 `/schools/school-a/update/roles/123`；無需 Body，以 schoolCode 及角色數字 ID 判斷 |
 | GET | `/schools/school-a/school/templates` | 查看該校已獲授權的 Template |
 | PUT | `/schools/school-a/roles/:id/templates` | 設定角色授權：`{"templateCodes":["tpl_activity"]}` |
+| PUT | `/schools/school-a/roles/by-code/teacher/templates/tpl_activity` | 新增單一角色授權，無需 Body，不影響其他授權 |
+| DELETE | `/schools/school-a/roles/by-code/teacher/templates/tpl_activity` | 移除單一角色手動授權，無需 Body，不影響其他授權 |
 
 目標學校以 URL 為準，Body 的 schoolCode 不能改變操作範圍。角色 ID 必須屬於指定學校。`admin` 及 `super_admin` 自動取得本校已開通的所有 Template 權限；其他角色仍須個別角色授權。撤銷後重新開通不會恢復舊的手動角色授權，但 admin 及 super_admin 的自動權限會恢復。
 
@@ -221,7 +223,7 @@ PATCH {{baseUrl}}/developer/schools/school-a
 { "status": 0 }
 ```
 
-`0` 停用，`1` 啟用。停用後該校帳戶無法重新登入；目前一般學校 API 並非全部都會重新檢查學校狀態，因此不能將此操作視為立即撤銷所有既有學校登入。
+`0` 停用，`1` 啟用。停用後該校帳戶無法重新登入；一般學校身份驗證亦會檢查學校狀態，既有登入的後續請求會回傳 `401`。重新啟用本身不會更改 JWT 有效期或 session_version。
 
 ## 管理學校角色及用戶
 
@@ -373,7 +375,20 @@ PUT {{baseUrl}}/developer/schools/school-a/templates/tpl_activity
 }
 ```
 
-授權及撤銷的 URL 同樣使用學校代碼，例如 `/api/developer/schools/octopus-school/templates/tpl_activity`。資料庫內部保留 school_id 關聯，API 會轉換成 school_code。
+授權及撤銷的 URL 同樣使用學校代碼，例如 `/api/developer/schools/octopus-school/templates/tpl_activity`。資料庫亦以 school_code 關聯學校授權。
+
+### 資料庫授權關係與舊資料升級
+
+資料庫結構為 `Template → SchoolTemplate → RoleTemplate`：
+
+- school_templates 的主鍵是 `(school_code, template_code)`。
+- role_templates 的主鍵是 `(school_code, role_code, template_code)`。
+- role_templates 以 `(school_code, role_code)` 外鍵指向本校角色，並以 `(school_code, template_code)` 外鍵指向學校授權。
+- 刪除學校某個 Template 授權，或刪除角色時，資料庫透過 ON DELETE CASCADE 自動清除相關角色授權。
+
+後端啟動會檢查舊的 school_id／role_id 授權結構。檔案資料庫會先建立 `.backup-grants-時間戳` 備份，再於同一交易中轉換，保留學校、角色、帳戶及有效授權。若發現角色授權缺少同校的學校授權，遷移會停止並回滾，日誌會指出問題資料；需確認應開通學校或移除錯誤授權後再重啟，不會自動替學校開通權限。
+
+API 路徑及 JSON 格式維持相同。admin、super_admin 仍由後端自動取得本校已開通的 Template 權限，無需新增 role_templates 紀錄。
 
 ### 3. 分配角色使用權
 
@@ -387,7 +402,65 @@ PUT {{baseUrl}}/developer/schools/school-a/roles/123/templates
 { "templateCodes": ["tpl_activity"] }
 ```
 
-這會完整替換該角色的 Template 清單；傳入 `[]` 清除所有角色授權。只能指派該校已開通的 Template，角色也必須屬於指定學校。學校管理員亦可自行分配校內角色，見學校帳戶教學。
+這會完整替換該角色的手動 Template 清單；傳入 `[]` 清除手動授權。只能指派該校已開通的 Template，角色也必須屬於指定學校。admin、super_admin 的自動權限不受此操作影響。
+
+#### 學校管理員撤銷老師的 Template 授權
+
+先透過一般登入 API，以老師所屬學校的 admin 或 super_admin 帳戶登入。此操作會將目前的 Developer Cookie 切換為學校管理員身份：
+
+```http
+POST {{baseUrl}}/login
+```
+
+```json
+{
+  "schoolCode": "school-a",
+  "userCode": "administrator",
+  "password": "YOUR_SCHOOL_ADMIN_PASSWORD"
+}
+```
+
+Postman 的 Authorization 選 **No Auth**，保持 Cookie jar 啟用。使用 `GET {{baseUrl}}/roles` 確認老師的 roleCode，以下以 teacher 為例；請替換為實際代碼，例如 pm_teacher。
+
+清除該老師角色的全部 Template 授權：
+
+```http
+PUT {{baseUrl}}/roles/by-code/teacher/templates
+```
+
+Body 選 **raw → JSON**：
+
+```json
+{
+  "templateCodes": []
+}
+```
+
+若只要移除 tpl_activity，建議使用單項 DELETE，不需要提交其他 Template 清單，Body 選 **none**：
+
+```http
+DELETE {{baseUrl}}/roles/by-code/teacher/templates/tpl_activity
+```
+
+重新加入單一授權，Body 同樣選 **none**：
+
+```http
+PUT {{baseUrl}}/roles/by-code/teacher/templates/tpl_activity
+```
+
+上述單項操作只影響 tpl_activity，可重複執行而不產生重複授權；角色存在時，刪除尚未授權的項目也回傳 `200`。新增時 Template 必須已向本校開通。若仍使用原本完整替換清單的 PUT，例如原先有 tpl_activity 和 tpl_academic，要保留後者，則提交：
+
+```json
+{
+  "templateCodes": ["tpl_academic"]
+}
+```
+
+PUT 是完整替換，未列出的 Template 都會失去角色授權。保留項目也必須已向本校開通；驗證失敗時原有清單不變。
+
+成功回傳 `200` 後，使用 `GET {{baseUrl}}/school/templates`，確認 tpl_activity 的 roleCodes 已不包含 teacher。本校所有屬於此角色的老師都會立即失去使用權，無需重新登入；以老師帳戶請求 `GET {{baseUrl}}/templates/tpl_activity` 應回傳 `403`。此操作保留學校對 tpl_activity 的開通權及其他角色授權。
+
+學校範圍由登入身份決定，URL 不需填 schoolCode。此方法不能撤銷 admin、super_admin 的自動使用權；如需停止全校使用，應由 Developer 撤銷學校開通權。繼續執行下方平台操作前，請重新登入 Developer 帳戶。
 
 ### 4. 撤銷或刪除
 

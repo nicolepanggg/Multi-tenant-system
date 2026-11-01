@@ -1,0 +1,79 @@
+classDiagram
+direction LR
+
+class DeveloperAccount {
+  <<table>>
+  +integer id PK
+  +string user_code UK
+  +string chi_name
+  +string password_hash
+  +boolean is_active
+}
+class School {
+  <<table>>
+  +integer id PK
+  +string school_code UK
+  +string school_name_chi
+  +string school_name_eng
+  +string school_features
+  +boolean status
+  +string author
+  +datetime create_at
+  +datetime update_at
+}
+class Role {
+  <<table>>
+  +integer id PK
+  +string school_code FK
+  +string role_code
+  +string role_name
+  +string role_name_chi
+  +string author
+  +datetime create_at
+  +datetime update_at
+}
+class User {
+  <<table>>
+  +integer id PK
+  +string school_code FK
+  +string role_code FK
+  +string user_code
+  +string chi_name
+  +string eng_name
+  +boolean is_active
+  +string password_hash
+  +integer session_version
+  +datetime create_at
+  +datetime update_at
+}
+class Template {
+  <<table>>
+  +integer id PK
+  +string template_code UK
+  +string template_name
+}
+class SchoolTemplate {
+  <<table>>
+  +string school_code PK FK
+  +string template_code PK FK
+}
+class RoleTemplate {
+  <<table>>
+  +string school_code PK FK
+  +string role_code PK FK
+  +string template_code PK FK
+}
+
+School "1" --> "0..*" Role : school_code
+School "1" --> "0..*" User : school_code
+Role "1" --> "0..*" User : school_code + role_code
+School "1" --> "0..*" SchoolTemplate : school_code
+Template "1" --> "0..*" SchoolTemplate : template_code
+SchoolTemplate "1" --> "0..*" RoleTemplate : school_code + template_code
+Role "1" --> "0..*" RoleTemplate : school_code + role_code
+
+note for DeveloperAccount "Independent platform accounts"
+note for Role "UNIQUE (school_code, role_code)"
+note for User "UNIQUE (school_code, user_code)"
+note for SchoolTemplate "PRIMARY KEY (school_code, template_code)"
+note for RoleTemplate "PRIMARY KEY (school_code, role_code, template_code)\nBoth foreign keys use ON DELETE CASCADE"

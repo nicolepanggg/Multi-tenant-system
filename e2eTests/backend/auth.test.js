@@ -25,6 +25,7 @@ const createFakeDb = async () => {
   const writes = []
   const db = {
     async get(sql, value) {
+      if (sql.includes('SELECT users.session_version')) return { session_version: 0, is_active: true }
       if (sql.includes('FROM users JOIN schools')) return value === user.user_code ? user : null
       if (sql.includes('FROM roles WHERE id')) return roles.find((role) => role.roleId === value) ?? null
       if (sql.includes('FROM roles WHERE role_code')) {

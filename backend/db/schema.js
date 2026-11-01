@@ -39,6 +39,7 @@ const sqliteTables = [
     eng_name TEXT,
     is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
     password_hash TEXT NOT NULL,
+    session_version INTEGER NOT NULL DEFAULT 0,
     create_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (school_code, user_code),
@@ -53,17 +54,21 @@ const sqliteTables = [
 
   // Only platform developers grant templates to schools.
   `CREATE TABLE IF NOT EXISTS school_templates (
-    school_id INTEGER NOT NULL REFERENCES schools(id),
+    school_code TEXT NOT NULL REFERENCES schools(school_code),
     template_code TEXT NOT NULL REFERENCES templates(template_code),
-    PRIMARY KEY (school_id, template_code)
+    PRIMARY KEY (school_code, template_code)
   )`,
 
-  // Effective access requires both a school grant and a role grant.
+  // The role and school entitlement must belong to the same school.
   `CREATE TABLE IF NOT EXISTS role_templates (
-    role_id INTEGER NOT NULL REFERENCES roles(id),
-    template_code TEXT NOT NULL REFERENCES templates(template_code),
-    PRIMARY KEY (role_id, template_code)
+    school_code TEXT NOT NULL,
+    role_code TEXT NOT NULL,
+    template_code TEXT NOT NULL,
+    PRIMARY KEY (school_code, role_code, template_code),
+    FOREIGN KEY (school_code, role_code) REFERENCES roles(school_code, role_code) ON DELETE CASCADE,
+    FOREIGN KEY (school_code, template_code) REFERENCES school_templates(school_code, template_code) ON DELETE CASCADE
   )`,
+
 ]
 
 const sqliteIndexes = [

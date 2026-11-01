@@ -20,7 +20,7 @@ try {
   await database.db.run(
     `INSERT INTO users (school_code, user_code, chi_name, role_code, password_hash)
      VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT DO UPDATE SET chi_name = excluded.chi_name, role_code = excluded.role_code, password_hash = excluded.password_hash, is_active = TRUE`,
+     ON CONFLICT DO UPDATE SET chi_name = excluded.chi_name, role_code = excluded.role_code, password_hash = excluded.password_hash, session_version = users.session_version + 1, is_active = TRUE`,
     schoolCode,
     userCode,
     chiName,

@@ -74,7 +74,21 @@ const createVerifyToken = ({ jwtSecret = config.jwtSecret, cookieName = config.a
 
 
 const createAuthMiddleware = ({ db, appConfig = config } = {}) => {
-  const requireAuth = createVerifyToken({ jwtSecret: appConfig.jwtSecret, cookieName: appConfig.authCookieName })
+  const verifyToken = createVerifyToken({ jwtSecret: appConfig.jwtSecret, cookieName: appConfig.authCookieName })
+  const requireAuth = (request, response, next) => verifyToken(request, response, async () => {
+    // Developer accounts have their own active-account check. Local test tokens use ID 0.
+    if (request.auth.principalType === 'developer' || (request.user.userId === 0 && !appConfig.isProduction)) return next()
+    try {
+      const account = await db.get(`SELECT users.session_version, users.is_active FROM users
+        JOIN schools ON schools.school_code = users.school_code
+        WHERE users.id = ? AND users.school_code = ? AND users.user_code = ? AND schools.status = 1`,
+      request.user.userId, request.user.schoolCode, request.user.userCode)
+      if (!account || !account.is_active || (account.session_version ?? 0) !== (request.auth.sessionVersion ?? 0)) {
+        return response.status(401).json({ success: false, message: 'Session expired; please sign in again' })
+      }
+      next()
+    } catch (error) { next(error) }
+  })
   const requireRoles = (...roles) => (request, response, next) => {
     if (!request.user || !roles.includes(request.user.role)) {
       return response.status(403).json({ success: false, message: 'Insufficient permission' })
