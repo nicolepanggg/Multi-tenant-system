@@ -132,6 +132,8 @@ export const registerReportRoutes = (app, { db, auth }) => {
 
 業務資料 POST 必須沿用 /api/import/ 前綴。新功能若只支援單筆新增，明確拒絕陣列，勿把它描述成批次匯入；如需批次，另行實作及驗證逐筆交易與報告。
 
+批次實例可參考 `backend/routes/import.routes.js` 的 `/api/import/users` 及 `backend/utils/user-import.js` 的檔案解析。此 API 接受 JSON 陣列或 multipart `file` 上傳 `.xlsx`／JSON 陣列 `.json`，每批 1–200 筆、檔案上限 2 MiB。每筆使用獨立交易；批次 HTTP 200 回應包含新增／更新／失敗統計及失敗列報告，Excel 使用實際工作表行號。擴充 API 時應保留既有單一物件回應。檔案支援目前限用戶匯入，不可假設其他匯入 API 亦接受 Excel；須記錄及測試檔案類型、欄位、限制、重複資料、學校隔離與權限。操作見 [API 清單](../api_list.md) 及 [Postman 教學](../create_account.md)。
+
 ## 7. SQL 學校隔離及作者填入
 
 每個學校用戶的 SELECT、UPDATE、DELETE 都必須以已驗證的 schoolCode 限定範圍，即使已先通過 Template middleware：

@@ -46,3 +46,5 @@ Template 另有 `backend/templates.test.js` 及 `backend/template-access.test.js
 - 瀏覽器測試使用獨立的 frontend `4185` 和 backend `4190` 埠，不使用日常開發服務。
 - 不讀寫 `backend/data/` 的真實資料。測試帳戶及密碼由 fixture 產生，只存在測試資料庫。
 - Chromium 以無介面模式執行。失敗時將 trace 保存在根目錄 `test-results/`。
+
+User batch import tests cover JSON arrays/files, Excel uploads, per-row failure reports, independent transactions, protected roles, school isolation, and invalid/oversized input. See `backend/user-import.test.js` and the usage examples in `../api_list.md`.

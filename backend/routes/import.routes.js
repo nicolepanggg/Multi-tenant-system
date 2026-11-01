@@ -1,3 +1,4 @@
+import { userUpload, readUserImport } from '../utils/user-import.js'
 import { hashPassword } from '../utils/password.js'
 import { asBoolean, asNonEmptyString, isValidationError } from '../utils/validation.js'
 import { normalizeRoleCode, PROTECTED_ROLE_CODES, readRoleNameChi } from '../utils/roles.js'
@@ -51,44 +52,69 @@ export const registerImportRoutes = (app, { db, auth }) => {
       ...(report.length ? { report } : {}), ...(!batch && singleData ? { data: singleData } : {}), requestId: request.requestId })
   })
 
-  app.post('/api/import/users', auth.requireAuth, auth.requireAdmin, async (request, response, next) => {
+  app.post('/api/import/users', auth.requireAuth, auth.requireAdmin, userUpload, async (request, response, next) => {
     try {
-      const input = request.body ?? {}
-      const userCode = asNonEmptyString(input.userCode ?? input.userId, 'userCode', 100)
-      const chiName = asNonEmptyString(input.chiName, 'chiName', 100)
-      const engName = input.engName == null || input.engName === ''
-        ? null
-        : asNonEmptyString(input.engName, 'engName', 100)
-      const role = asNonEmptyString(input.role, 'role', 100)
-      if (PROTECTED_ROLE_CODES.has(role) && !(request.auth?.principalType === 'developer' && ['admin', 'super_admin'].includes(role))) {
-        return response.status(403).json({ success: false, message: 'Admin accounts must be created with the local bootstrap script' })
-      }
-      const existingRole = await db.get('SELECT role_code FROM roles WHERE role_code = ? AND school_code = ?', role, request.user.schoolCode)
-      if (!existingRole) throw new TypeError('role does not exist')
-      const existingUser = await db.get('SELECT role_code FROM users WHERE user_code = ? AND school_code = ?', userCode, request.user.schoolCode)
-      if (existingUser && PROTECTED_ROLE_CODES.has(existingUser.role_code) && request.auth?.principalType !== 'developer') {
-        return response.status(403).json({ success: false, message: 'Admin accounts must be managed with the local bootstrap script' })
-      }
-      const passwordHash = await hashPassword(asNonEmptyString(input.password, 'password', 200))
-      const isActive = input.isActive === undefined ? true : asBoolean(input.isActive, 'isActive')
+      const { batch, rows } = await readUserImport(request)
+      const seen = new Set()
+      const report = []
+      let created = 0
+      let updated = 0
+      let singleData
+      for (const { input, row } of rows) {
+        let userCode = null
+        try {
+          if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Each user must be an object')
+          userCode = asNonEmptyString(input.userCode ?? input.userId, 'userCode', 100)
+          if (seen.has(userCode)) throw new TypeError(`Duplicate userCode: ${userCode}`)
+          seen.add(userCode)
+          const chiName = asNonEmptyString(input.chiName, 'chiName', 100)
+          const engName = input.engName == null || input.engName === ''
+            ? null
+            : asNonEmptyString(input.engName, 'engName', 100)
+          const role = asNonEmptyString(input.role, 'role', 100)
+          if (PROTECTED_ROLE_CODES.has(role) && !(request.auth?.principalType === 'developer' && ['admin', 'super_admin'].includes(role))) {
+            throw Object.assign(new TypeError('Admin accounts must be created with the local bootstrap script'), { status: 403 })
+          }
+          const passwordHash = await hashPassword(asNonEmptyString(input.password, 'password', 200))
+          const isActive = input.isActive === undefined ? true : asBoolean(input.isActive, 'isActive')
 
-      const result = await db.run(
-        `INSERT INTO users (school_code, user_code, chi_name, eng_name, role_code, is_active, password_hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT DO UPDATE SET chi_name = excluded.chi_name, eng_name = excluded.eng_name,
-           role_code = excluded.role_code, is_active = excluded.is_active, password_hash = excluded.password_hash, session_version = users.session_version + 1`,
-        request.user.schoolCode,
-        userCode,
-        chiName,
-        engName,
-        role,
-        isActive,
-        passwordHash,
-      )
-      return response.json({
-        success: true,
-        data: { userCode, chiName, engName, role, isActive, changed: result.affectedRows > 0 },
-      })
+          const saved = await db.transaction(async tx => {
+            const existingRole = await tx.get('SELECT role_code FROM roles WHERE role_code = ? AND school_code = ?', role, request.user.schoolCode)
+            if (!existingRole) throw new TypeError('role does not exist')
+            const existingUser = await tx.get('SELECT role_code FROM users WHERE user_code = ? AND school_code = ?', userCode, request.user.schoolCode)
+            if (existingUser && PROTECTED_ROLE_CODES.has(existingUser.role_code) && request.auth?.principalType !== 'developer') {
+              throw Object.assign(new TypeError('Admin accounts must be managed with the local bootstrap script'), { status: 403 })
+            }
+            const result = await tx.run(
+              `INSERT INTO users (school_code, user_code, chi_name, eng_name, role_code, is_active, password_hash)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT DO UPDATE SET chi_name = excluded.chi_name, eng_name = excluded.eng_name,
+                 role_code = excluded.role_code, is_active = excluded.is_active, password_hash = excluded.password_hash, session_version = users.session_version + 1`,
+              request.user.schoolCode,
+              userCode,
+              chiName,
+              engName,
+              role,
+              isActive,
+              passwordHash,
+            )
+            return { existing: !!existingUser, data: { userCode, chiName, engName, role, isActive, changed: result.affectedRows > 0 } }
+          })
+          if (saved.existing) updated++
+          else created++
+          singleData = saved.data
+        } catch (error) {
+          if (!batch) {
+            if (isValidationError(error)) return response.status(error.status ?? 400).json({ success: false, message: error.message })
+            throw error
+          }
+          if (!isValidationError(error)) console.error(`[${request.requestId}] user import row ${row}:`, error.message)
+          report.push({ row, userCode, success: false, reason: isValidationError(error) ? error.message : 'Database write failed; no changes saved for this row. See server log with requestId' })
+        }
+      }
+      if (!batch) return response.json({ success: true, data: singleData })
+      return response.json({ success: report.length === 0, total: rows.length, created, updated, failed: report.length,
+        ...(report.length ? { report } : {}), requestId: request.requestId })
     } catch (error) {
       if (isValidationError(error)) {
         return response.status(400).json({ success: false, message: error.message })

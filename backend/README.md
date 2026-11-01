@@ -58,15 +58,19 @@ Database foreign keys enforce `templates → school_templates → role_templates
 | POST | `/api/logout` | Public/idempotent |
 | GET | `/api/test/generate-token/:role` | Localhost and non-production only |
 | GET | `/api/users` | Admin and super admin |
-| POST | `/api/import/users` | Admin and super admin; JSON upsert |
+| POST | `/api/import/users` | Admin and super admin; single/batch JSON or Excel (.xlsx) upsert |
 | GET | `/api/roles` | Authenticated; supplies role options for UI controls |
-| POST | `/api/import/roles` | Admin and super admin; JSON upsert |
+| POST | `/api/import/roles` | Admin and super admin; single/batch JSON upsert |
 | PATCH | `/api/update/roles` | Admin and super admin; rename a custom role |
 | DELETE | `/api/update/roles/:id` | Admin and super admin; delete a custom role |
 
 `admin` and `super_admin` are protected roles and cannot be created, renamed, or deleted through the role APIs. The user import API accepts a `role` value only when it matches an existing `roles.role_code`; it also refuses to create either protected administrator account type.
 
 The only seeded roles are `super_admin` and `admin`. All other roles must be created through `/api/import/roles` before they can be assigned to users.
+
+User import supports a single JSON object (existing response unchanged), a JSON array of 1–200 users, or one multipart `file` upload containing `.xlsx` or a `.json` array (maximum 2 MiB). Excel reads the first worksheet with headers `userCode` (or `userId`), `chiName`, `role`, `password`, and optional `engName`, `isActive`. Use text cells for account codes and passwords to preserve leading zeros. Excel accepts TRUE/FALSE or 1/0 for `isActive`; JSON requires booleans. Legacy `.xls` files are unsupported. Role import accepts JSON only.
+
+Each user is saved in an independent transaction scoped to the authenticated school. Batch responses return HTTP 200 with `success`, `total`, `created`, `updated`, `failed`, and `requestId`; `report` contains failed rows only and is omitted on full success. JSON row numbers start at 1; Excel uses worksheet row numbers. Later duplicate user codes in the same batch fail. Invalid files and empty or oversized batches return 400. Updating an account resets its password and invalidates existing sessions; omitted `isActive` defaults to true and omitted `engName` becomes null. See [API formats](../api_list.md#用戶批次匯入post-apiimportusers) and [Postman instructions](../create_account.md#新增更新教師post-importusers).
 
 User forms should load `/api/roles` and submit the selected `roleCode` as `role`. This UI control improves usability, while the API remains the authoritative validator.
 

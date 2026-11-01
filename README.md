@@ -5,6 +5,10 @@ sheklei Classroom observation and scoring system
 
 activity 表及 API 已提供：學校須開通 tpl_activity，一般角色須獲授權才能查看本校全部活動；admin、super_admin 可新增、修改、刪除。author 由登入帳戶自動填入。Developer 可跨校唯讀查詢。活動前端畫面尚未提供，使用方式見 [學校教學](create_account.md)、[Developer 教學](developer_control.md) 及 [API 清單](api_list.md)。
 
+## 用戶批次匯入
+
+`POST /api/import/users` 支援單一 JSON、JSON 陣列，以及透過 `file` 欄位上傳 Excel `.xlsx`／JSON `.json` 檔案。每批最多 200 筆，檔案上限 2 MiB；逐筆儲存並回報失敗行號，保留學校隔離及管理員權限限制。Excel 欄位與 Postman 操作見 [帳戶教學](create_account.md#新增更新教師post-importusers)，完整回應及限制見 [API 清單](api_list.md#用戶批次匯入post-apiimportusers)。此功能目前透過 API 使用。
+
 ## 測試
 
 `npm test` 執行後端 API 與 SQLite 測試；`npm run test:browser` 執行 Chromium 測試；`npm run test:all` 執行全部。首次執行瀏覽器測試前需使用 `npx playwright install chromium` 安裝測試瀏覽器。測試範圍及待實作的畫面流程見 [測試文件](e2eTests/README.md)。

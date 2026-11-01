@@ -60,7 +60,7 @@ baseUrl = http://localhost:3000/api
 | --- | --- | --- | --- | --- |
 | POST | `/api/login` | 不需登入 | `{"schoolCode":"octopus-school","userCode":"administrator","password":"YOUR_PASSWORD"}` | 學校帳戶登入 |
 | GET | `/api/users` | 學校管理員 | — | 列出本校用戶，不包含密碼雜湊 |
-| POST | `/api/import/users` | 學校管理員 | `{"userCode":"t000001","chiName":"教師甲","engName":"Teacher A","role":"teacher","password":"YOUR_PASSWORD","isActive":true}` | 新增／更新本校一般用戶；單一物件，不能建立／更新受保護管理員 |
+| POST | `/api/import/users` | 學校管理員 | `{"userCode":"t000001","chiName":"教師甲","engName":"Teacher A","role":"teacher","password":"YOUR_PASSWORD","isActive":true}` | 新增／更新本校一般用戶；支援單一 JSON、JSON 陣列及 multipart file (.xlsx/.json)，每批 1–200 筆，不能建立／更新受保護管理員 |
 | PATCH | `/api/users/:userCode/password` | 學校管理員 | `{"password":"YOUR_NEW_PASSWORD"}` | 只重設本校一般用戶密碼，保留其他資料，撤銷該用戶舊登入 |
 | GET | `/api/roles` | 本校已登入用戶 | — | 列出本校角色，含 roleId、roleCode、roleName、roleName_chi、isProtected |
 | POST | `/api/import/roles` | 學校管理員 | `{"roleCode":"teacher","roleName":"Teacher","roleName_chi":"教師"}` | 按本校 roleCode 新增／更新；支援單筆或 1–200 筆陣列 |
@@ -149,7 +149,7 @@ Developer 帳戶獨立於學校，角色為 developer-admin。除登入外，下
 
 ## 4. 批次匯入回應
 
-角色匯入及 Developer 學校匯入支援 1–200 筆陣列，每筆獨立儲存。失敗只回滾該筆，回傳 HTTP 200 及統計；全部成功時省略 report。以下為角色範例：
+用戶匯入、角色匯入及 Developer 學校匯入支援 1–200 筆陣列，每筆獨立儲存。失敗只回滾該筆，回傳 HTTP 200 及統計；全部成功時省略 report。用戶另支援 Excel／JSON 檔案上傳，詳見下方用戶批次匯入說明；角色及學校匯入不支援 Excel。以下為角色範例：
 
 ```json
 {
@@ -194,3 +194,28 @@ Developer 帳戶獨立於學校，角色為 developer-admin。除登入外，下
 | 500 | 非預期後端錯誤，可用 requestId 對照日誌 |
 
 目前沒有刪除學校／用戶、一般用戶自行修改密碼或 HTTP 建立 Developer 帳戶的 API。用戶可透過完整匯入設定 isActive 為 false；學校透過 status 停用。Developer 帳戶使用本機 create-developer.js 建立，見 Developer 教學。
+
+### 用戶批次匯入：POST `/api/import/users`
+
+保留原有單一 JSON 物件及回應格式。批次可直接送出 `application/json` 陣列：
+
+```json
+[
+  {"userCode":"t001","chiName":"教師甲","role":"teacher","password":"YOUR_PASSWORD","isActive":true},
+  {"userCode":"t002","chiName":"教師乙","role":"teacher","password":"YOUR_PASSWORD"}
+]
+```
+
+亦可用 `multipart/form-data`，欄位 `file` 上傳 `.xlsx` 或內容為 JSON 陣列的 `.json` 檔案，檔案上限 2 MiB。不支援舊版 `.xls`。
+
+Excel 只讀第一個工作表，第一列為欄位名稱：`userCode`（或 `userId`）、`chiName`、`role`、`password` 為必填欄位；`engName`、`isActive` 為選填。帳號及密碼請使用文字儲存格，以保留前導零。`isActive` 可填 TRUE/FALSE 或 1/0，留空預設 true。空白行略過；不支援額外或重複欄位名稱。
+
+每批 1–200 筆，重複 userCode 的後續列會失敗。帳號只會建立／更新於登入者學校；角色必須已存在於該校，管理員帳號仍受原有權限限制。更新會重設密碼、遞增 session_version，原有登入將失效。
+
+每列使用獨立交易，失敗不影響其他列。批次回傳 HTTP 200：
+
+```json
+{"success":false,"total":2,"created":1,"updated":0,"failed":1,"report":[{"row":2,"userCode":"t002","success":false,"reason":"role does not exist"}],"requestId":"..."}
+```
+
+`report` 只列失敗資料，全數成功時省略。JSON 的 row 從 1 開始；Excel 使用實際工作表行號（資料通常從第 2 行開始）。無效檔案、空批次、超過筆數或檔案大小限制回傳 400。所有列均失敗時也回傳 200，請檢查 success 和 failed。

@@ -9,7 +9,7 @@ const common = [
 const school = [
   entry('POST', '/api/login', '學校帳戶登入', 'public', 'school'),
   entry('GET', '/api/users', '查看本校用戶', 'school-admin', 'school'),
-  entry('POST', '/api/import/users', '新增或更新本校用戶', 'school-admin', 'school'),
+  entry('POST', '/api/import/users', '新增或更新本校用戶（JSON／Excel 批次匯入）', 'school-admin', 'school'),
   entry('PATCH', '/api/users/:userCode/password', '重設本校一般用戶密碼', 'school-admin', 'school'),
   entry('GET', '/api/roles', '查看本校角色', 'school', 'school'),
   entry('POST', '/api/import/roles', '單筆或批次新增及更新角色', 'school-admin', 'school'),

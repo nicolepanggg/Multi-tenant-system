@@ -1,5 +1,7 @@
 # 建立測試帳戶及 Postman 測試流程
 
+用戶匯入支援單一 JSON、JSON 陣列及 Excel／JSON 檔案。可直接跳至 [用戶匯入操作](#user-import)、[JSON 批次輸入](#user-import-json)、[Excel／JSON 檔案上傳](#user-import-file) 或 [批次結果及驗證](#user-import-result)。
+
 ## 快速開始：使用 octopus-school 管理員
 
 以下步驟使用已建立的 `administrator` 帳戶，所屬學校為 `octopus-school`。
@@ -279,7 +281,7 @@ teacherToken 仍保留第 14 步的登入。不要在重設前重新登入教師
 }
 ```
 
-再次提交 D 可驗證同校同名用戶會更新；用戶匯入目前只支援單一物件。
+再次提交 D 可驗證同校相同 userCode 的用戶會更新；也可使用 JSON 陣列或上傳 Excel／JSON 檔案批次匯入，詳見下方用戶匯入說明。
 
 **E：清除角色手動授權**
 
@@ -446,7 +448,19 @@ pm.test('Role created successfully', function () {
 
 `roleId` 由 Postman 替換為數字，因此不要加引號。修改名稱後，角色代碼仍是 `pm_teacher`。
 
+<a id="user-import"></a>
+
 ### 新增／更新教師：POST `/import/users`
+
+完整 URL：`http://localhost:3000/api/import/users`。先以學校 admin 或 super_admin 登入，Authorization 選 **No Auth**，由 Postman 自動帶上登入 Cookie。先用 `GET /api/roles` 確認欲匯入的角色代碼已存在；以下範例使用 `pm_teacher`。
+
+| 輸入方式 | Postman Body | 內容 |
+| --- | --- | --- |
+| 單一用戶 | raw → JSON | 一個用戶物件 |
+| JSON 批次 | raw → JSON | 1–200 筆用戶陣列 |
+| Excel／JSON 檔案 | form-data | `file` 欄位，類型 File，上傳 `.xlsx`／`.json` |
+
+單一用戶範例：
 
 ```json
 {
@@ -460,6 +474,56 @@ pm.test('Role created successfully', function () {
 ```
 
 同校相同 `userCode` 會更新既有資料及密碼。管理員帳戶必須使用本機腳本建立或管理，不能透過此 API 匯入。
+
+<a id="user-import-json"></a>
+
+#### JSON 批次輸入
+
+Postman Body 選 **raw → JSON**，改為傳入陣列，每批 1–200 筆：
+
+```json
+[
+  {"userCode":"postman-teacher-01","chiName":"教師甲","role":"pm_teacher","password":"TeacherTest123!","isActive":true},
+  {"userCode":"postman-teacher-02","chiName":"教師乙","role":"pm_teacher","password":"TeacherTest123!"}
+]
+```
+
+每筆仍須提供密碼，角色必須已存在於登入者學校。更新用戶會使該用戶原有登入失效。`isActive` 省略時預設 true，`engName` 省略時設為 null；批次不是局部修改。
+
+<a id="user-import-file"></a>
+
+#### Excel 或 JSON 檔案上傳
+
+Postman Body 選 **form-data**，新增 key `file`，類型選 **File**，選取 `.xlsx` 或 `.json` 檔案。不要手動設定 Content-Type，讓 Postman 自動產生 multipart boundary；不要加入其他表單欄位。每次只上傳一個檔案，上限 2 MiB；`.json` 內容必須為上述用戶陣列，不支援舊版 `.xls`。
+
+Excel 只讀第一個工作表，第一行使用以下欄位名稱（大小寫須相同）：
+
+| userCode | chiName | engName | role | password | isActive |
+| --- | --- | --- | --- | --- | --- |
+| postman-teacher-01 | 教師甲 | Teacher A | pm_teacher | TeacherTest123! | TRUE |
+| postman-teacher-02 | 教師乙 | Teacher B | pm_teacher | TeacherTest123! | FALSE |
+
+`userCode`（亦可用 `userId`）、`chiName`、`role`、`password` 為必填欄位；`engName`、`isActive` 可省略。帳號及密碼請設為文字儲存格，保留前導零。Excel 的 `isActive` 接受 TRUE/FALSE 或 1/0，空白預設 true；JSON 則須使用布林值。空白行略過，不接受額外或重複欄位名稱。
+
+<a id="user-import-result"></a>
+
+#### 批次結果及驗證
+
+批次處理完成回傳 HTTP 200，每筆獨立交易，失敗不影響其他列。回應例子：
+
+```json
+{
+  "success": false,
+  "total": 2,
+  "created": 1,
+  "updated": 0,
+  "failed": 1,
+  "report": [{"row": 2, "userCode": "postman-teacher-02", "success": false, "reason": "role does not exist"}],
+  "requestId": "..."
+}
+```
+
+`report` 只包含失敗列，全數成功時省略。JSON 行號從 1 開始；Excel 回報實際工作表行號，第一筆資料通常為第 2 行。同批重複 userCode 的後續列失敗。請測試一筆正常、一筆不存在的角色，確認正常列已儲存，失敗列未儲存；修正後只重傳失敗列。另驗證空陣列、超過 200 筆、損壞檔案及超過檔案上限均回傳 400。單一物件仍使用原有 `success`／`data` 回應格式。
 
 ### 只重設老師密碼：PATCH `/users/:userCode/password`
 

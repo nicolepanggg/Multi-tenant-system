@@ -132,6 +132,8 @@ This is a routing skeleton, not a complete executable module. Implement the refe
 
 Business-data POST routes must use the /api/import/ prefix. If creation supports only a single object, explicitly reject arrays and do not describe it as a batch import. If batches are required, implement and test independent transactions and per-row reports.
 
+For a working batch example, see `/api/import/users` in `backend/routes/import.routes.js` and its file parser in `backend/utils/user-import.js`. It accepts JSON arrays or a multipart `file` containing `.xlsx` or a `.json` array, with 1–200 rows and a 2 MiB file limit. Each row has its own transaction; HTTP 200 batch results include created/updated/failed counts and failed-row reports, with actual worksheet row numbers for Excel. Preserve the existing single-object response when extending an API. File support is specific to user import; do not assume other import routes accept Excel. Document and test supported file types, headers, limits, duplicate handling, school isolation, and permissions. See [API usage](../api_list.md) and [Postman instructions](../create_account.md).
+
 ## 7. School isolation and automatic attribution
 
 Every school-facing SELECT, UPDATE, and DELETE must filter by the authenticated schoolCode, even after the Template middleware succeeds:
