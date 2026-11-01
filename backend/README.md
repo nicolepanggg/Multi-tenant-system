@@ -19,7 +19,7 @@ SQLite uses the built-in `node:sqlite` module, which may emit an experimental wa
 
 Roles and account codes are unique within each school. A user's role must belong to the same school. Login now requires `{ schoolCode, userCode, password }`; successful responses and signed JWTs include `schoolCode`. Role and user APIs use the school from the verified JWT and ignore attempts to select another school through request bodies. Both `admin` and `super_admin` are school-scoped; neither grants platform-wide access. Legacy tokens without a school are rejected, so sign in again after upgrading.
 
-Startup creates the current multi-school tables and seeds the default school and its administrator roles. It adds the optional role_name_chi column to older role tables and migrates ID-based template grants to school/role codes. Before converting grants in a file database, it creates a `.backup-grants-<timestamp>` snapshot. Migration is transactional and rejects invalid legacy grants rather than silently deleting them or enabling templates for new schools. Other legacy schema changes still require their specific repair scripts. Initialization never deletes an existing database.
+Startup creates the current multi-school tables and seeds the default school and its administrator roles. It adds role_name_chi and session_version to older role/user tables when missing. ID-based template grant tables are no longer automatically migrated or backed up at startup; use a database with the current school_code/role_code schema. Existing legacy grant tables require a separate manual migration or database rebuild: CREATE TABLE IF NOT EXISTS does not alter them. Initialization never deletes an existing database.
 
 From `backend/`, create a school and its first administrator with:
 

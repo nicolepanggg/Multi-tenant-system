@@ -386,7 +386,7 @@ PUT {{baseUrl}}/developer/schools/school-a/templates/tpl_activity
 - role_templates 以 `(school_code, role_code)` 外鍵指向本校角色，並以 `(school_code, template_code)` 外鍵指向學校授權。
 - 刪除學校某個 Template 授權，或刪除角色時，資料庫透過 ON DELETE CASCADE 自動清除相關角色授權。
 
-後端啟動會檢查舊的 school_id／role_id 授權結構。檔案資料庫會先建立 `.backup-grants-時間戳` 備份，再於同一交易中轉換，保留學校、角色、帳戶及有效授權。若發現角色授權缺少同校的學校授權，遷移會停止並回滾，日誌會指出問題資料；需確認應開通學校或移除錯誤授權後再重啟，不會自動替學校開通權限。
+後端不再自動遷移或備份舊的 school_id／role_id 授權表。請使用目前以 school_code／role_code 關聯的資料庫；新資料庫會直接建立此結構。若仍有舊版資料庫，需另行手動遷移，或在確認資料無需保留後重建。CREATE TABLE IF NOT EXISTS 不會自動修改既有資料表，重新啟動也不會將舊表轉成新結構。
 
 API 路徑及 JSON 格式維持相同。admin、super_admin 仍由後端自動取得本校已開通的 Template 權限，無需新增 role_templates 紀錄。
 

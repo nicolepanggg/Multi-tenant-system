@@ -1,67 +1,77 @@
 classDiagram
 direction LR
 
+%% Source: backend/db/schema.js
+%% Arrows describe database foreign keys; automatic administrator access is an API rule.
+
+%% Table: developer_accounts
 class DeveloperAccount {
   <<table>>
-  +integer id PK
-  +string user_code UK
-  +string chi_name
-  +string password_hash
-  +boolean is_active
+  +INTEGER id PK
+  +TEXT user_code UK
+  +TEXT chi_name
+  +TEXT password_hash
+  +INTEGER is_active
 }
+%% Table: schools
 class School {
   <<table>>
-  +integer id PK
-  +string school_code UK
-  +string school_name_chi
-  +string school_name_eng
-  +string school_features
-  +boolean status
-  +string author
-  +datetime create_at
-  +datetime update_at
+  +INTEGER id PK
+  +TEXT school_code UK
+  +TEXT school_name_chi
+  +TEXT school_name_eng
+  +TEXT school_features
+  +INTEGER status
+  +TEXT author
+  +DATETIME create_at
+  +DATETIME update_at
 }
+%% Table: roles
 class Role {
   <<table>>
-  +integer id PK
-  +string school_code FK
-  +string role_code
-  +string role_name
-  +string role_name_chi
-  +string author
-  +datetime create_at
-  +datetime update_at
+  +INTEGER id PK
+  +TEXT school_code FK
+  +TEXT role_code
+  +TEXT role_name
+  +TEXT role_name_chi
+  +TEXT author
+  +TEXT create_at
+  +TEXT update_at
 }
+%% Table: users
 class User {
   <<table>>
-  +integer id PK
-  +string school_code FK
-  +string role_code FK
-  +string user_code
-  +string chi_name
-  +string eng_name
-  +boolean is_active
-  +string password_hash
-  +integer session_version
-  +datetime create_at
-  +datetime update_at
+  +INTEGER id PK
+  +TEXT school_code FK
+  +TEXT role_code FK
+  +TEXT user_code
+  +TEXT chi_name
+  +TEXT eng_name
+  +INTEGER is_active
+  +TEXT password_hash
+  +INTEGER session_version
+  +TEXT create_at
+  +TEXT update_at
 }
+%% Table: templates
 class Template {
   <<table>>
-  +integer id PK
-  +string template_code UK
-  +string template_name
+  +INTEGER id PK
+  +TEXT template_code UK
+  +TEXT template_name
 }
+%% Table: school_templates
 class SchoolTemplate {
   <<table>>
-  +string school_code PK FK
-  +string template_code PK FK
+  +TEXT school_code PK FK
+  +TEXT template_code PK FK
 }
+%% Table: role_templates
 class RoleTemplate {
   <<table>>
-  +string school_code PK FK
-  +string role_code PK FK
-  +string template_code PK FK
+  +TEXT school_code PK FK
+  +TEXT role_code PK FK
+  +TEXT template_code PK FK
 }
 
 School "1" --> "0..*" Role : school_code
@@ -72,8 +82,11 @@ Template "1" --> "0..*" SchoolTemplate : template_code
 SchoolTemplate "1" --> "0..*" RoleTemplate : school_code + template_code
 Role "1" --> "0..*" RoleTemplate : school_code + role_code
 
-note for DeveloperAccount "Independent platform accounts"
-note for Role "UNIQUE (school_code, role_code)"
-note for User "UNIQUE (school_code, user_code)"
+note for DeveloperAccount "Table: developer_accounts; no school foreign key\nRole: developer-admin (set by API)\nis_active: DEFAULT 1, CHECK 0 or 1"
+note for Role "UNIQUE (school_code, role_code)\nrole_name_chi is nullable\ncreate_at and update_at: DEFAULT CURRENT_TIMESTAMP"
+note for User "UNIQUE (school_code, user_code)\nFK (school_code, role_code) references roles\neng_name is nullable\nis_active: DEFAULT 1, CHECK 0 or 1\nsession_version: NOT NULL DEFAULT 0\ncreate_at and update_at: DEFAULT CURRENT_TIMESTAMP"
 note for SchoolTemplate "PRIMARY KEY (school_code, template_code)"
 note for RoleTemplate "PRIMARY KEY (school_code, role_code, template_code)\nBoth foreign keys use ON DELETE CASCADE"
+
+note for School "school_name_eng and school_features are nullable\nschool_features: DEFAULT JSON object\nstatus: DEFAULT 1, CHECK 0 or 1\ncreate_at and update_at: nullable, DEFAULT CURRENT_TIMESTAMP"
+note for Template "Shared template catalog\nadmin and super_admin automatically access school-enabled templates via API rules"
