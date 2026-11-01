@@ -23,7 +23,16 @@ const school = [
   entry('PUT', '/api/roles/by-code/:roleCode/templates/:templateCode', '新增單項手動授權', 'school-admin', 'school'),
   entry('DELETE', '/api/roles/by-code/:roleCode/templates/:templateCode', '移除單項手動授權', 'school-admin', 'school'),
 ]
+const activities = [
+  entry('GET', '/api/activities', '查看本校活動，須有 tpl_activity 使用權', 'school', 'school'),
+  entry('GET', '/api/activities/:id', '查看本校指定活動，須有 tpl_activity 使用權', 'school', 'school'),
+  entry('POST', '/api/import/activities', '新增本校活動，須已開通 tpl_activity', 'school-admin', 'school'),
+  entry('PATCH', '/api/activities/:id', '修改本校活動，須已開通 tpl_activity', 'school-admin', 'school'),
+  entry('DELETE', '/api/activities/:id', '刪除本校活動，須已開通 tpl_activity', 'school-admin', 'school'),
+]
 const developer = [
+  entry('GET', '/api/developer/activities', '查看所有學校活動，可用 schoolCode 篩選', 'developer', 'developer'),
+  entry('GET', '/api/developer/activities/:id', '跨校查看指定活動，不受學校 Template 授權限制', 'developer', 'developer'),
   entry('POST', '/api/developer/login', 'Developer 登入', 'public', 'developer'),
   entry('GET', '/api/developer/schools', '查看所有學校', 'developer', 'developer'),
   entry('POST', '/api/developer/import/schools', '單筆或批次新增及更新學校', 'developer', 'developer'),
@@ -45,8 +54,8 @@ export const registerEndpointRoutes = (app, { auth, appConfig }) => {
     const isDeveloper = request.auth.principalType === 'developer'
     const respond = () => {
       const isAdmin = ['admin', 'super_admin'].includes(request.user.role)
-      const data = isDeveloper ? [...common, ...school, ...developer]
-        : [...common, ...school.filter(item => isAdmin || item.access !== 'school-admin')]
+      const data = isDeveloper ? [...common, ...school, ...activities, ...developer]
+        : [...common, ...[...school, ...activities].filter(item => isAdmin || item.access !== 'school-admin')]
       const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress)
       if (isDeveloper && !appConfig.isProduction && local) {
         data.push(entry('GET', '/api/test/generate-token/:role', '本機測試 Token，僅限非 production', 'local-test', 'test'))

@@ -45,6 +45,22 @@ const sqliteTables = [
     UNIQUE (school_code, user_code),
     FOREIGN KEY (school_code, role_code) REFERENCES roles(school_code, role_code)
   )`,
+  `CREATE TABLE IF NOT EXISTS activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    school_code TEXT NOT NULL REFERENCES schools(school_code),
+    user_code TEXT NOT NULL,
+    author TEXT NOT NULL,
+    updated_by TEXT NOT NULL,
+    source_type TEXT NOT NULL DEFAULT 'manual',
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    details TEXT NOT NULL DEFAULT '{}',
+    create_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (school_code, user_code) REFERENCES users(school_code, user_code),
+    FOREIGN KEY (school_code, author) REFERENCES users(school_code, user_code),
+    FOREIGN KEY (school_code, updated_by) REFERENCES users(school_code, user_code)
+  )`,
   // Developer-managed templates are shared by all schools.
   `CREATE TABLE IF NOT EXISTS templates (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -72,6 +88,7 @@ const sqliteTables = [
 ]
 
 const sqliteIndexes = [
+  'CREATE INDEX IF NOT EXISTS idx_activity_school_id ON activity(school_code, id)',
   'CREATE INDEX IF NOT EXISTS idx_users_school_role_active ON users(school_code, role_code, is_active)',
 ]
 

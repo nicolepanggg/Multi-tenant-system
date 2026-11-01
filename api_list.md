@@ -85,7 +85,19 @@ roleName 必填；roleName_chi 選填，省略時保留既有中文名稱，null
 
 Template 必須已向本校開通，角色亦須屬於本校。admin、super_admin 自動取得本校已開通的全部 Template 使用權；其他角色需要手動授權。單項 PUT／DELETE 可重複執行，角色存在時移除未授權項目也回傳 200。移除管理員的手動授權不會撤銷其自動權限。
 
-目前 Template API 管理代碼、名稱及授權，沒有 Template 內容或填寫資料 API。
+Template API 管理代碼、名稱及授權；活動資料由下列 API 處理，固定使用 tpl_activity 權限，不是動態建立資料表。
+
+### 活動資料（tpl_activity）
+
+| Method | 路徑 | 權限 | Body／用途 |
+| --- | --- | --- | --- |
+| GET | `/api/activities` | 已登入且有 tpl_activity 使用權 | 本校全部活動；limit 預設 50、最多 200，offset 預設 0 |
+| GET | `/api/activities/:id` | 已登入且有 tpl_activity 使用權 | 本校指定活動；跨校 ID 回傳 404 |
+| POST | `/api/import/activities` | 學校管理員且本校已開通 tpl_activity | `{"title":"閱讀日","sourceType":"manual","description":"全校活動","details":{"venue":"禮堂"}}`；單筆新增，成功 201 |
+| PATCH | `/api/activities/:id` | 學校管理員且本校已開通 tpl_activity | `{"title":"閱讀週","details":{"venue":"圖書館"}}`；只更新提供的業務欄位，details 整個替換 |
+| DELETE | `/api/activities/:id` | 學校管理員且本校已開通 tpl_activity | 無 Body；永久刪除本校指定活動 |
+
+一般角色可讀本校全部活動，需角色授權；admin、super_admin 沿用自動授權。title 必填（最多 255 字元）；sourceType 預設 manual（最多 100 字元），description 預設空字串（最多 10000 字元），details 必須是 JSON 物件、預設 {}。schoolCode、userCode、author 新增時由登入身份填入；author 及 userCode 修改時保留，updatedBy 取自最後修改者，不能由 Body 冒填。
 
 ## 3. Developer 使用
 
@@ -105,6 +117,10 @@ Developer 帳戶獨立於學校，角色為 developer-admin。除登入外，下
 | GET | `/api/developer/school-templates` | — | 列出所有學校授權，回傳 school_code、template_code |
 | PUT | `/api/developer/schools/:schoolCode/templates/:code` | — | 向指定學校開通既有 Template |
 | DELETE | `/api/developer/schools/:schoolCode/templates/:code` | — | 撤銷學校開通權，資料庫自動清除該校相關角色授權 |
+| GET | `/api/developer/activities` | — | 跨校活動清單；可用 schoolCode 篩選，limit／offset 分頁 |
+| GET | `/api/developer/activities/:id` | — | 跨校查看單筆活動，不受學校停用或 Template 開通限制 |
+
+活動的 Developer 功能目前只提供查詢，沒有 Developer 新增／修改／刪除或 `/developer/schools/:schoolCode/activities` 路徑。每次查詢仍會驗證 Developer 帳戶啟用狀態。
 
 學校 school_name_eng 選填，更新時省略保留原值，null 或空字串清空。舊欄位 schoolCode、schoolNameChi（或 schoolName）、schoolNameEng 仍支援。重新開通學校 Template 不會恢復舊手動角色授權，但 admin、super_admin 自動恢復使用權。
 

@@ -1,3 +1,5 @@
+<!-- Historical design below. Current implemented schema, including activity and template grant foreign keys: ../backend/db/schema.mmd. Activity access is enforced by tpl_activity middleware; see ../api_list.md. -->
+
 classDiagram
     direction TB
 

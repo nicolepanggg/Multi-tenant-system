@@ -677,9 +677,59 @@ PUT 成功回傳 `200` 後，再使用 `GET /api/school/templates`，確認 tpl_
 
 要從老師身份驗證，可使用老師現有 Cookie，或切換為老師帳戶登入，呼叫 `GET /api/templates` 應看到 tpl_activity，`GET /api/templates/tpl_activity` 應回傳 `200`。在同一個 Postman Cookie jar 切換登入會取代管理員身份；繼續管理操作前需重新登入管理員。
 
-使用者登入後，`GET {{baseUrl}}/templates` 列出可使用的 Template。`admin` 及 `super_admin` 自動取得本校已開通的全部 Template；其他角色仍須個別角色授權。`GET {{baseUrl}}/templates/tpl_activity` 使用相同規則。尚未向本校開通的 Template 一律不可使用，目前沒有 Template 內容或填寫資料 API。
+使用者登入後，`GET {{baseUrl}}/templates` 列出可使用的 Template。`admin` 及 `super_admin` 自動取得本校已開通的全部 Template；其他角色仍須個別角色授權。`GET {{baseUrl}}/templates/tpl_activity` 使用相同規則。尚未向本校開通的 Template 一律不可使用，活動資料請使用 activity API。
 
 `admin` 及 `super_admin` 的自動權限不依賴 role_templates 紀錄；即使以 PUT 傳入 `[]` 清除手動授權，仍可使用本校已開通的 Template。撤銷學校開通權限時會立即失去使用權，重新開通則自動恢復。
+
+## 活動資料 API：tpl_activity
+
+先確認本校已開通 tpl_activity，並以學校 admin 或 super_admin 登入。一般老師只有獲角色授權後才能查看本校全部活動；新增、修改及刪除限學校管理員。
+
+新增活動，Body 選 raw → JSON：
+
+```http
+POST {{baseUrl}}/import/activities
+```
+
+```json
+{
+  "title": "閱讀日",
+  "sourceType": "manual",
+  "description": "全校閱讀活動",
+  "details": { "venue": "禮堂", "date": "2026-11-20" }
+}
+```
+
+成功回傳 201 及 data.id，請記下 activityId。schoolCode、userCode、author 自動由登入身份填入，不需提交。userCode 記錄原建立帳戶，author 記錄作者（本版本兩者相同）；修改時保留，updatedBy 自動記錄最後修改帳戶。details 為 JSON 物件，回應會還原為物件。
+
+查詢本校活動（均不需 Body）：
+
+```http
+GET {{baseUrl}}/activities?limit=50&offset=0
+GET {{baseUrl}}/activities/{{activityId}}
+```
+
+列表回傳 data、total、limit、offset，依 id 由新到舊排序；傳入其他學校的 schoolCode 不會改變本校查詢範圍，直接查其他學校活動 ID 回傳 404。
+
+修改業務欄位，未提供的欄位保留；details 為完整替換，不是合併：
+
+```http
+PATCH {{baseUrl}}/activities/{{activityId}}
+```
+
+```json
+{ "title": "閱讀週", "details": { "venue": "圖書館" } }
+```
+
+永久刪除本校指定活動，不需 Body：
+
+```http
+DELETE {{baseUrl}}/activities/{{activityId}}
+```
+
+建議測試：未登入 GET 得到 401 → 本校未開通或老師角色未授權時 GET 得到 403 → 開通及分配角色後 GET 得到 200 → 老師 POST／PATCH／DELETE 得到 403 → 其他學校管理員查此 ID 得到 404 → 撤銷角色或學校授權後原登入立即失去存取權。撤銷授權不刪除活動資料，重新開通後仍可查看；一般老師需重新分配角色授權。DELETE 活動本身則會永久刪除紀錄。
+
+活動列表可用 API 目錄 `GET /api/endpoints` 查到，但實際查詢仍須通過 tpl_activity 權限檢查。此版本沒有活動前端畫面。
 
 ## 參考文件
 

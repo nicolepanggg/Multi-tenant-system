@@ -74,6 +74,26 @@ class RoleTemplate {
   +TEXT template_code PK FK
 }
 
+class Activity {
+  <<table>>
+  +INTEGER id PK
+  +TEXT school_code FK
+  +TEXT user_code FK
+  +TEXT author FK
+  +TEXT updated_by FK
+  +TEXT source_type
+  +TEXT title
+  +TEXT description
+  +TEXT details
+  +TEXT create_at
+  +TEXT update_at
+}
+School "1" --> "0..*" Activity : school_code
+User "1" --> "0..*" Activity : school_code + user_code
+User "1" --> "0..*" Activity : school_code + author
+User "1" --> "0..*" Activity : school_code + updated_by
+note for Activity "Table: activity; all fields NOT NULL\nsource_type: DEFAULT manual; description: DEFAULT empty string\ndetails: JSON object encoded as TEXT, DEFAULT JSON object\nTemplate tpl_activity access is enforced by API, not a table foreign key"
+
 School "1" --> "0..*" Role : school_code
 School "1" --> "0..*" User : school_code
 Role "1" --> "0..*" User : school_code + role_code

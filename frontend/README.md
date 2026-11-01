@@ -1,5 +1,9 @@
 # React + TypeScript + Vite
 
+## Activity API integration
+
+Activity CRUD is available in the backend, but this frontend has no activity screen yet. Use the authenticated `/api/activities` API for same-school reads and the school-admin write endpoints documented in [api_list.md](../api_list.md). Access requires tpl_activity authorization; hiding UI controls is not a substitute for the server checks. Developer cross-school reads use `/api/developer/activities`. Author fields are set by the server.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

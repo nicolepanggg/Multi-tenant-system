@@ -31,6 +31,10 @@ The last argument is the school code (defaults to `default`). The local script c
 
 ## Main endpoints
 
+Activities are stored in `activity` and gated by the shared `requireTemplateAccess(db, 'tpl_activity')` middleware. GET `/api/activities` and `/api/activities/:id` let authorized school users read all activities in their own school; POST `/api/import/activities`, PATCH and DELETE `/api/activities/:id` additionally require school admin roles. Creation returns 201. Author, school and creator come from the signed-in account; updates preserve the author and set updatedBy. Details is a JSON object stored as TEXT, replaced as a whole on PATCH. Lists use limit (default 50, maximum 200) and offset (default 0).
+
+Active developers can GET `/api/developer/activities` (optional schoolCode filter) and `/api/developer/activities/:id` across schools without template checks. These are read-only platform endpoints, not mounted under the shared per-school developer router. Revoking template access preserves activity records. See [API reference](../api_list.md) for payloads and [schema diagram](db/schema.mmd) for account foreign keys. Startup creates the new activity table without requiring template grants to exist.
+
 Route naming rule: every POST endpoint that imports business data must start with `/api/import/` (for example, `/api/import/users` and `/api/import/roles`). Authentication operations `/api/login` and `/api/logout` are not data imports. Template grant replacement uses PUT `/api/roles/:id/templates`.
 
 Template access uses two grants: developers enable a template for a school ID with `node scripts/template-access.js grant <schoolId> <templateCode> [templateName]`; school administrators assign enabled templates to their own roles. `node scripts/template-access.js list` lists school IDs; `revoke` removes the school grant and its role assignments. Platform developer accounts can also manage grants through the authenticated `/api/developer` API; see the developer guide. See [the setup guide](../developer_control.md).

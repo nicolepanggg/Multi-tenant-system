@@ -1,3 +1,5 @@
+<!-- Historical design below. Current implemented schema: ../backend/db/schema.mmd. Activity records are school-scoped with automatic author attribution; developers have read-only cross-school activity APIs. See ../api_list.md. -->
+
 classDiagram
 direction LR
 

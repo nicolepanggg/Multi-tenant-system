@@ -355,7 +355,7 @@ POST {{baseUrl}}/developer/import/templates
 }
 ```
 
-相同 templateCode 會更新名稱。使用 `GET {{baseUrl}}/developer/templates` 查看全部 Template。目前管理的是代碼及名稱，沒有 Template 內容或填寫資料 API。
+相同 templateCode 會更新名稱。使用 `GET {{baseUrl}}/developer/templates` 查看全部 Template。目前管理的是代碼及名稱，活動資料請使用 activity API。
 
 ### 2. 開通學校使用權
 
@@ -481,6 +481,22 @@ DELETE {{baseUrl}}/developer/templates/tpl_activity
 ```
 
 此操作刪除 Template 及所有學校、角色的相關授權。
+
+## Developer 跨校查看活動
+
+使用 Developer Cookie 查詢，不需 Body：
+
+```http
+GET {{baseUrl}}/developer/activities?limit=50&offset=0
+GET {{baseUrl}}/developer/activities?schoolCode=octopus-school
+GET {{baseUrl}}/developer/activities/123
+```
+
+將 123 替換為實際活動 ID。第一個列出所有學校活動，第二個按學校篩選，第三個查看單筆。列表回傳 data、total、limit、offset；limit 預設 50、上限 200，offset 預設 0。活動回應包含 schoolCode、userCode、author、updatedBy、sourceType、title、description、details、createdAt、updatedAt。
+
+Developer 可讀取未開通 tpl_activity 或已停用學校的活動，但每次都必須通過有效且啟用中的 Developer 身份驗證。學校帳戶不能使用此跨校 API。本版本 Developer 僅提供活動查詢；新增、修改、刪除由已開通 tpl_activity 的學校管理員執行，參見 [學校活動教學](create_account.md)。
+
+tpl_activity 與 activity 表由後端固定對應，不在每筆活動儲存 template_code；撤銷學校授權會阻止學校存取，但保留活動資料供重新開通及平台查閱。
 
 ## 常見回應與登出
 

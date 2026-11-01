@@ -12,6 +12,8 @@ npm run test:all      # 兩類一起執行
 
 ## 已實作的測試
 
+`backend/activity.test.js` 覆蓋活動 CRUD、tpl_activity 開通及角色授權、管理員自動權限、一般角色禁止寫入、author 防冒填、分頁驗證、跨校 ID 隔離、撤銷後資料保留及 Developer 跨校唯讀與停用檢查。活動目前只有後端／Postman 操作，未新增瀏覽器畫面測試。
+
 | 類別 | 驗證內容 | 檔案 |
 | --- | --- | --- |
 | 登入／登出 | 正確及錯誤密碼、不存在的學校及帳戶、停用帳戶及學校、必填欄位 | `backend/coverage.test.js`、`backend/schools.test.js` |

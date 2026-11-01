@@ -1,5 +1,6 @@
 import { registerDeveloperRoutes } from './routes/developer.routes.js'
 import { registerEndpointRoutes } from './routes/endpoints.routes.js'
+import { registerActivityRoutes } from './routes/activity.routes.js'
 import crypto from 'node:crypto'
 import cookieParser from 'cookie-parser'
 import cors from 'cors'
@@ -138,6 +139,7 @@ export const createApp = ({ db, appConfig = config } = {}) => {
 
   const context = { db, appConfig, auth: createAuthMiddleware({ db, appConfig }) }
   app.get('/api/health', (_request, response) => response.json({ success: true }))
+  registerActivityRoutes(app, context)
   registerDeveloperRoutes(app, context)
   registerEndpointRoutes(app, context)
   registerTestRoutes(app, context)
