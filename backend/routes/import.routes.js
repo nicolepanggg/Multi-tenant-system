@@ -1,49 +1,54 @@
 import { hashPassword } from '../utils/password.js'
 import { asBoolean, asNonEmptyString, isValidationError } from '../utils/validation.js'
-import { normalizeRoleCode, PROTECTED_ROLE_CODES } from '../utils/roles.js'
+import { normalizeRoleCode, PROTECTED_ROLE_CODES, readRoleNameChi } from '../utils/roles.js'
 
 export const registerImportRoutes = (app, { db, auth }) => {
-  app.post('/api/import/roles', auth.requireAuth, auth.requireAdmin, async (request, response, next) => {
-    try {
-      const roleName = asNonEmptyString(request.body?.roleName, 'roleName', 100)
-      const roleCode = normalizeRoleCode(roleName)
-      if (!roleCode || roleCode.length > 100) throw new TypeError('roleCode is invalid')
-      if (PROTECTED_ROLE_CODES.has(roleCode)) {
-        return response.status(403).json({ success: false, message: 'The admin and super_admin roles are protected' })
+  app.post('/api/import/roles', auth.requireAuth, auth.requireAdmin, async (request, response) => {
+    const batch = Array.isArray(request.body)
+    const input = batch ? request.body : [request.body]
+    if (!input.length || input.length > 200) throw new TypeError('Provide 1 to 200 roles')
+    const seen = new Set()
+    const report = []
+    let created = 0
+    let updated = 0
+    let singleData
+    for (const [index, item] of input.entries()) {
+      let roleCode = null
+      try {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) throw new TypeError('Each role must be an object')
+        const roleName = asNonEmptyString(item.roleName, 'roleName', 100)
+        roleCode = Object.hasOwn(item, 'roleCode')
+          ? asNonEmptyString(item.roleCode, 'roleCode', 100) : normalizeRoleCode(roleName)
+        if (!roleCode || roleCode.length > 100) throw new TypeError('roleCode is invalid')
+        if (PROTECTED_ROLE_CODES.has(roleCode)) throw new TypeError('Protected role codes cannot be imported')
+        if (seen.has(roleCode)) throw new TypeError(`Duplicate roleCode: ${roleCode}`)
+        seen.add(roleCode)
+        const roleNameChi = readRoleNameChi(item)
+        const hasChiName = Object.hasOwn(item, 'roleName_chi')
+        const saved = await db.transaction(async tx => {
+          const existing = await tx.get('SELECT id FROM roles WHERE role_code = ? AND school_code = ?', roleCode, request.user.schoolCode)
+          const result = await tx.run(
+            `INSERT INTO roles (school_code, role_code, role_name, author, role_name_chi)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(school_code, role_code) DO UPDATE SET role_name = excluded.role_name, author = excluded.author,
+               role_name_chi = CASE WHEN ? THEN excluded.role_name_chi ELSE roles.role_name_chi END, update_at = CURRENT_TIMESTAMP`,
+            request.user.schoolCode, roleCode, roleName, request.user.role, roleNameChi, hasChiName)
+          const data = await tx.get(`SELECT id AS roleId, role_code AS roleCode, role_name AS roleName,
+            role_name_chi AS roleName_chi, author, create_at AS createdAt, update_at AS updatedAt
+            FROM roles WHERE role_code = ? AND school_code = ?`, roleCode, request.user.schoolCode)
+          return { existing: !!existing, data: { ...(data ?? { roleId: result.insertId, roleCode, roleName, roleName_chi: roleNameChi, author: request.user.role }), isProtected: false } }
+        })
+        if (saved.existing) updated++
+        else created++
+        if (!batch) singleData = saved.data
+      } catch (error) {
+        if (!(error instanceof TypeError)) console.error(`[${request.requestId}] role import row ${index + 1}:`, error.message)
+        const reason = error instanceof TypeError ? error.message : 'Database write failed; no changes saved for this row. See server log with requestId'
+        report.push({ row: index + 1, roleCode, success: false, reason })
       }
-
-      const result = await db.run(
-        `INSERT INTO roles (school_code, role_code, role_name, author)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT DO UPDATE SET role_name = excluded.role_name, author = excluded.author, update_at = CURRENT_TIMESTAMP`,
-        request.user.schoolCode,
-        roleCode,
-        roleName,
-        request.user.role,
-      )
-      const savedRole = await db.get(
-        `SELECT id AS roleId, role_code AS roleCode, role_name AS roleName, author,
-          create_at AS createdAt, update_at AS updatedAt
-         FROM roles WHERE role_code = ? AND school_code = ?`,
-        roleCode,
-        request.user.schoolCode,
-      )
-      return response.json({
-        success: true,
-        data: savedRole ? { ...savedRole, isProtected: false } : {
-          roleId: result.insertId,
-          roleCode,
-          roleName,
-          author: request.user.role,
-          isProtected: false,
-        },
-      })
-    } catch (error) {
-      if (isValidationError(error)) {
-        return response.status(400).json({ success: false, message: error.message })
-      }
-      return next(error)
     }
+    response.json({ success: report.length === 0, total: input.length, created, updated, failed: report.length,
+      ...(report.length ? { report } : {}), ...(!batch && singleData ? { data: singleData } : {}), requestId: request.requestId })
   })
 
   app.post('/api/import/users', auth.requireAuth, auth.requireAdmin, async (request, response, next) => {

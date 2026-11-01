@@ -8,6 +8,10 @@ export const initializeDatabase = async ({ db }) => {
   const schema = SQLITE_DATABASE_SCHEMA
   await db.transaction(async (transactionDb) => {
     for (const sql of schema.tables) await transactionDb.run(sql)
+    const roleColumns = await transactionDb.all('PRAGMA table_info(roles)')
+    if (!roleColumns.some(column => column.name === 'role_name_chi')) {
+      await transactionDb.run('ALTER TABLE roles ADD COLUMN role_name_chi TEXT')
+    }
     for (const sql of schema.indexes) await transactionDb.run(sql)
     await schema.seeds(transactionDb)
   })

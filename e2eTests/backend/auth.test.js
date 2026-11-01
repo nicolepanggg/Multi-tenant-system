@@ -128,7 +128,7 @@ test('role APIs derive role_code, use JWT role_code as author, and protect built
     .post('/api/import/roles')
     .set('Authorization', authorization)
     .send({ roleName: 'Super Admin' })
-    .expect(403)
+    .expect(200)
   await request(app)
     .patch('/api/update/roles')
     .set('Authorization', authorization)
@@ -159,7 +159,7 @@ test('custom roles can be listed, renamed, and deleted', async () => {
   assert.equal(updated.body.data.roleName, 'Programme Coordinator')
   await request(app).delete('/api/update/roles/9').set('Authorization', authorization).expect(200)
 
-  assert.ok(writes.some(({ sql }) => sql === 'UPDATE roles SET role_name = ?, update_at = CURRENT_TIMESTAMP WHERE id = ? AND school_code = ?'))
+  assert.ok(writes.some(({ sql }) => sql === 'UPDATE roles SET role_name = ?, role_name_chi = CASE WHEN ? THEN ? ELSE role_name_chi END, update_at = CURRENT_TIMESTAMP WHERE id = ? AND school_code = ?'))
   assert.ok(writes.some(({ sql }) => sql === 'DELETE FROM roles WHERE id = ? AND school_code = ?'))
 })
 

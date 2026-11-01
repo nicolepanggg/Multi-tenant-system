@@ -68,10 +68,10 @@ test('role lifecycle handles duplicate names, invalid input, missing IDs, built-
     await agent.delete(`/api/update/roles/${rows[0].id}`).expect(404)
     await agent.patch('/api/update/roles').send({ id: 999999, roleName: 'Missing' }).expect(404)
     await agent.patch('/api/update/roles').send({ id: 'bad', roleName: 'Bad' }).expect(400)
-    await agent.post('/api/import/roles').send({ roleName: '' }).expect(400)
+    await agent.post('/api/import/roles').send({ roleName: '' }).expect(200)
     for (const code of ['admin', 'super_admin']) {
       const role = await db.get('SELECT id FROM roles WHERE school_code = ? AND role_code = ?', 'school-a', code)
-      await agent.post('/api/import/roles').send({ roleName: code }).expect(403)
+      await agent.post('/api/import/roles').send({ roleName: code }).expect(200)
       await agent.patch('/api/update/roles').send({ id: role.id, roleName: 'Changed' }).expect(403)
       await agent.delete(`/api/update/roles/${role.id}`).expect(403)
     }

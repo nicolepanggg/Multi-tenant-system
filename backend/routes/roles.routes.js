@@ -1,8 +1,8 @@
 import { asInteger, asNonEmptyString, isValidationError } from '../utils/validation.js'
-import { PROTECTED_ROLE_CODES } from '../utils/roles.js'
+import { PROTECTED_ROLE_CODES, readRoleNameChi } from '../utils/roles.js'
 
 const getRole = (db, id, schoolCode) => db.get(
-  `SELECT id AS roleId, role_code AS roleCode, role_name AS roleName, author,
+  `SELECT id AS roleId, role_code AS roleCode, role_name AS roleName, role_name_chi AS roleName_chi, author,
     create_at AS createdAt, update_at AS updatedAt
    FROM roles WHERE id = ? AND school_code = ?`,
   id,
@@ -13,7 +13,7 @@ export const registerRoleRoutes = (app, { db, auth }) => {
   app.get('/api/roles', auth.requireAuth, async (request, response, next) => {
     try {
       const roles = await db.all(
-        `SELECT id AS roleId, role_code AS roleCode, role_name AS roleName, author,
+        `SELECT id AS roleId, role_code AS roleCode, role_name AS roleName, role_name_chi AS roleName_chi, author,
           create_at AS createdAt, update_at AS updatedAt
          FROM roles WHERE school_code = ? ORDER BY role_name`,
         request.user.schoolCode,
@@ -37,7 +37,9 @@ export const registerRoleRoutes = (app, { db, auth }) => {
         return response.status(403).json({ success: false, message: 'Protected roles cannot be updated' })
       }
 
-      await db.run('UPDATE roles SET role_name = ?, update_at = CURRENT_TIMESTAMP WHERE id = ? AND school_code = ?', roleName, roleId, request.user.schoolCode)
+      const roleNameChi = readRoleNameChi(request.body)
+      const hasChiName = Object.hasOwn(request.body, 'roleName_chi')
+      await db.run('UPDATE roles SET role_name = ?, role_name_chi = CASE WHEN ? THEN ? ELSE role_name_chi END, update_at = CURRENT_TIMESTAMP WHERE id = ? AND school_code = ?', roleName, hasChiName, roleNameChi, roleId, request.user.schoolCode)
       const updated = await getRole(db, roleId, request.user.schoolCode)
       return response.json({ success: true, data: { ...(updated ?? existing), roleName, isProtected: false } })
     } catch (error) {

@@ -23,7 +23,7 @@ test('developer manages schools and templates while school accounts remain isola
     await school.get('/api/developer/schools').expect(403)
     await school.post('/api/developer/import/templates').send({ templateCode: 'x', templateName: 'X' }).expect(403)
     for (const roleName of ['developer-admin']) {
-      await school.post('/api/import/roles').send({ roleName }).expect(403)
+      await school.post('/api/import/roles').send({ roleName }).expect(200)
       await school.post('/api/import/users').send({ userCode: 'evil', chiName: 'Evil', role: roleName, password: credentials.password }).expect(403)
     }
     await dev.post('/api/developer/login').send({ userCode: 'developer-admin', password: 'wrong' }).expect(401)

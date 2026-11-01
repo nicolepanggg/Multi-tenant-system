@@ -23,6 +23,7 @@ const sqliteTables = [
     school_code TEXT NOT NULL REFERENCES schools(school_code),
     role_code TEXT NOT NULL,
     role_name TEXT NOT NULL,
+    role_name_chi TEXT,
     author TEXT NOT NULL,
     create_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,

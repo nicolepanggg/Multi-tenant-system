@@ -56,14 +56,14 @@ Postman 使用 **POST** `{{baseUrl}}/developer/login`，Body 選 raw JSON（不�
 | DELETE | `/schools/school-a/templates/tpl_activity` | 撤銷學校及該校角色的相關授權 |
 | GET | `/schools/school-a/users` | 查看指定學校用戶，不包含密碼雜湊 |
 | GET | `/schools/school-a/roles` | 查看指定學校角色 |
-| POST | `/schools/school-a/import/users` | 使用原用戶匯入格式；developer 亦可建立／更新該校 admin、super_admin |
-| POST | `/schools/school-a/import/roles` | 使用原角色匯入格式 |
-| PATCH | `/schools/school-a/update/roles` | 使用原角色更新格式 |
-| DELETE | `/schools/school-a/update/roles/:id` | 刪除該校未使用的自訂角色 |
+| POST | `/schools/school-a/import/users` | 新增／更新用戶：`{"userCode":"administrator","chiName":"學校管理員","role":"admin","password":"YOUR_SCHOOL_ADMIN_PASSWORD","isActive":true}`；亦可指派 super_admin 或該校既有自訂角色 |
+| POST | `/schools/school-a/import/roles` | 以 roleCode 新增／更新：`{"roleCode":"teacher","roleName":"Teacher","roleName_chi":"教師"}`；支援最多 200 筆陣列，逐筆儲存，回傳 created、updated、failed，失敗時附 report |
+| PATCH | `/schools/school-a/update/roles` | 修改自訂角色名稱：`{"id":123,"roleName":"Class Teacher","roleName_chi":"班主任"}`；角色代碼不變 |
+| DELETE | `/schools/school-a/update/roles/:id` | 刪除未使用的自訂角色，例如 `/schools/school-a/update/roles/123`；無需 Body，以 schoolCode 及角色數字 ID 判斷 |
 | GET | `/schools/school-a/school/templates` | 查看該校已獲授權的 Template |
 | PUT | `/schools/school-a/roles/:id/templates` | 設定角色授權：`{"templateCodes":["tpl_activity"]}` |
 
-目標學校以 URL 為準，Body 的 schoolCode 不能改變操作範圍。角色 ID 必須屬於指定學校。學校用戶仍須同時通過學校及角色的 Template 授權；撤銷後重新開通不會恢復舊角色授權。
+目標學校以 URL 為準，Body 的 schoolCode 不能改變操作範圍。角色 ID 必須屬於指定學校。`admin` 及 `super_admin` 自動取得本校已開通的所有 Template 權限；其他角色仍須個別角色授權。撤銷後重新開通不會恢復舊的手動角色授權，但 admin 及 super_admin 的自動權限會恢復。
 
 Developer 管理 API 每次都檢查帳戶是否啟用。將 `developer_accounts.is_active` 設為 `0` 可立即阻止現有 Cookie 繼續操作。此版本提供後端 API 和 Postman 流程，尚未提供 developer 專用前端畫面。
 
@@ -227,17 +227,78 @@ PATCH {{baseUrl}}/developer/schools/school-a
 
 以下操作均使用 Developer Cookie，URL 的 school-a 可替換為目標學校代碼。
 
-新增自訂角色：
+### 批次新增或更新自訂角色
 
 ```http
 POST {{baseUrl}}/developer/schools/school-a/import/roles
 ```
 
 ```json
-{ "roleName": "Teacher" }
+[
+  {
+    "roleCode": "teacher",
+    "roleName": "Class Teacher",
+    "roleName_chi": "班主任"
+  },
+  {
+    "roleCode": "coordinator",
+    "roleName": "Coordinator",
+    "roleName_chi": "統籌主任"
+  }
+]
 ```
 
-系統產生角色代碼 `teacher`。以 `GET {{baseUrl}}/developer/schools/school-a/roles` 查看角色及 roleId，再建立該角色的用戶：
+URL 的 schoolCode 及每筆 roleCode 共同識別角色：本校已有相同 roleCode 時更新名稱，沒有時新增；不會修改其他學校同代碼的角色。更新保留角色 ID、用戶及 Template 授權。
+
+| 欄位 | 規則 |
+| --- | --- |
+| `roleCode` | 建議明確提供；省略時由 roleName 轉小寫，空白改為底線，例如 Class Teacher 產生 class_teacher |
+| `roleName` | 必填角色名稱，最多 100 字元；提供 roleCode 後，改名稱不改變代碼 |
+| `roleName_chi` | 選填中文名稱，最多 100 字元，存入 role_name_chi；更新時省略會保留原值，null 或空字串清空 |
+
+支援單一物件或一次 1 至 200 筆的陣列。每筆獨立儲存，失敗只回滾該筆，其他項目繼續處理。同批重複 roleCode 的後續項目列為失敗。admin、super_admin、developer-admin 是受保護角色，不能透過此 API 新增或更新，即使使用 Developer 帳戶亦相同。
+
+處理完成回傳 HTTP `200`，請查看 created（新增成功）、updated（修改成功）及 failed（失敗）筆數。既有代碼寫入成功即計入 updated，包含內容相同的情況。全部成功時不包含 report，例如：
+
+```json
+{
+  "success": true,
+  "total": 2,
+  "created": 1,
+  "updated": 1,
+  "failed": 0,
+  "requestId": "請求識別碼"
+}
+```
+
+有失敗時 success 為 false，report 只列出失敗資料；row 為原陣列位置，從 1 開始。以下為提交三筆、其中第三筆缺少 roleName 的回應範例：
+
+```json
+{
+  "success": false,
+  "total": 3,
+  "created": 1,
+  "updated": 1,
+  "failed": 1,
+  "report": [
+    {
+      "row": 3,
+      "roleCode": null,
+      "success": false,
+      "reason": "roleName must be a string"
+    }
+  ],
+  "requestId": "請求識別碼"
+}
+```
+
+如果該筆在取得有效 roleCode 前驗證失敗，report 的 roleCode 為 null，可依 row 找回原資料。修正失敗資料後可只重送該筆。空陣列、超過 200 筆或 JSON 格式錯誤回傳 `400`，不處理任何資料；資料庫錯誤可用 requestId 對照後端日誌。
+
+單一物件仍可使用 `{"roleCode":"teacher","roleName":"Teacher","roleName_chi":"教師"}`，成功時除了統計欄位，亦會回傳 data，包含 roleId、roleCode、roleName 及 roleName_chi。批次回應不含成功角色資料；以 `GET {{baseUrl}}/developer/schools/school-a/roles` 查看角色、中文名稱及 roleId。
+
+### 建立或更新角色用戶
+
+取得角色代碼後，可建立該角色的用戶：
 
 ```http
 POST {{baseUrl}}/developer/schools/school-a/import/users
@@ -262,7 +323,7 @@ PATCH {{baseUrl}}/developer/schools/school-a/update/roles
 ```
 
 ```json
-{ "id": 123, "roleName": "Class Teacher" }
+{ "id": 123, "roleName": "Class Teacher", "roleName_chi": "班主任" }
 ```
 
 將 `123` 替換為該校實際 roleId。改名不改變角色代碼。刪除未使用的自訂角色：
@@ -270,6 +331,8 @@ PATCH {{baseUrl}}/developer/schools/school-a/update/roles
 ```http
 DELETE {{baseUrl}}/developer/schools/school-a/update/roles/123
 ```
+
+DELETE 根據 URL 的 `schoolCode`（此例為 school-a）及角色的數字 `id`（此例為 123）共同判斷，並非根據 roleCode。請先用 `GET {{baseUrl}}/developer/schools/school-a/roles` 取得該校角色的 `roleId`，再將它填入刪除 URL；不需要 Body。同一個角色 ID 若不屬於指定學校，回傳 `404`，不會刪除其他學校角色。
 
 角色仍有用戶時回傳 `409`。受保護角色不能透過這些角色 API 建立、改名或刪除。目前沒有刪除學校或用戶的 API；可使用停用操作。
 
@@ -349,8 +412,8 @@ DELETE {{baseUrl}}/developer/templates/tpl_activity
 | 狀況 | 預期回應 |
 | --- | --- |
 | 成功登入或完成管理操作 | 200 |
-| 學校匯入已處理，但部分或全部資料列失敗 | 200；查看 `failed` 及 `report[].reason` |
-| 學校匯入為空陣列、超過 200 筆 | 400；不處理任何資料 |
+| 學校或角色匯入已處理，但部分或全部資料列失敗 | 200；查看 `created`、`updated`、`failed` 及 `report[].reason` |
+| 學校或角色匯入為空陣列、超過 200 筆 | 400；不處理任何資料 |
 | 其他操作缺少必填欄位或格式錯誤 | 400 |
 | 未登入、登入密碼錯誤或 Developer 帳戶已停用 | 401 |
 | 使用學校帳戶存取 Developer 管理 API | 403 |

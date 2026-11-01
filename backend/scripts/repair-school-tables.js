@@ -23,9 +23,11 @@ export const repairSchoolTables = (db) => db.transaction(async (transaction) => 
     const sql = SQLITE_DATABASE_SCHEMA.tables.find((statement) => statement.includes(`EXISTS ${table} (`))
     await transaction.run(sql.replace(`EXISTS ${table}`, `EXISTS ${table}_repaired`).replace('REFERENCES roles(', 'REFERENCES roles_repaired('))
   }
+  const roleColumns = await transaction.all('PRAGMA table_info(roles)')
+  const chiName = roleColumns.some(column => column.name === 'role_name_chi') ? 'role_name_chi' : 'NULL'
   await transaction.run(`INSERT INTO roles_repaired
-    (id, school_code, role_code, role_name, author, create_at, update_at)
-    SELECT id, school_code, role_code, role_name, author, create_at, update_at FROM roles`)
+    (id, school_code, role_code, role_name, role_name_chi, author, create_at, update_at)
+    SELECT id, school_code, role_code, role_name, ${chiName}, author, create_at, update_at FROM roles`)
   await transaction.run(`INSERT INTO users_repaired
     (id, school_code, role_code, user_code, chi_name, eng_name, is_active, password_hash, create_at, update_at)
     SELECT id, school_code, role_code, user_code, chi_name, eng_name, is_active, password_hash, create_at, update_at FROM users`)
