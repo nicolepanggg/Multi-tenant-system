@@ -162,10 +162,10 @@ pm.test('Role created successfully', function () {
 
 ```json
 {
-  "userCode": "postman-teacher",
-  "chiName": "測試教師",
-  "engName": "Postman Teacher",
-  "role": "pm_teacher",
+  "userCode": "t000001",
+  "chiName": "百找余",
+  "engName": "Octopus White",
+  "role": "teacher",
   "password": "TeacherTest123!",
   "isActive": true
 }
