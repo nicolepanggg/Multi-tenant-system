@@ -1,3 +1,4 @@
+import { registerDeveloperRoutes } from './routes/developer.routes.js'
 import crypto from 'node:crypto'
 import cookieParser from 'cookie-parser'
 import cors from 'cors'
@@ -72,7 +73,7 @@ const createVerifyToken = ({ jwtSecret = config.jwtSecret, cookieName = config.a
   }
 
 
-const createAuthMiddleware = ({ appConfig = config } = {}) => {
+const createAuthMiddleware = ({ db, appConfig = config } = {}) => {
   const requireAuth = createVerifyToken({ jwtSecret: appConfig.jwtSecret, cookieName: appConfig.authCookieName })
   const requireRoles = (...roles) => (request, response, next) => {
     if (!request.user || !roles.includes(request.user.role)) {
@@ -81,7 +82,18 @@ const createAuthMiddleware = ({ appConfig = config } = {}) => {
     next()
   }
 
+  const verifyDeveloper = async (request, response, next) => {
+    if (request.auth?.principalType !== 'developer' || request.user?.role !== 'developer') {
+      return response.status(403).json({ success: false, message: 'Developer access required' })
+    }
+    try {
+      const account = await db.get('SELECT id FROM developer_accounts WHERE id = ? AND user_code = ? AND is_active = 1', request.user.userId, request.user.userCode)
+      if (!account) return response.status(401).json({ success: false, message: 'Developer account is inactive' })
+      next()
+    } catch (error) { next(error) }
+  }
   return {
+    requireDeveloper: verifyDeveloper,
     requireAuth,
     requireAdmin: requireRoles('admin', 'super_admin'),
   }
@@ -109,8 +121,9 @@ export const createApp = ({ db, appConfig = config } = {}) => {
   app.use(cookieParser())
   app.use(createCsrfProtection(appConfig.frontendOrigins))
 
-  const context = { db, appConfig, auth: createAuthMiddleware({ appConfig }) }
+  const context = { db, appConfig, auth: createAuthMiddleware({ db, appConfig }) }
   app.get('/api/health', (_request, response) => response.json({ success: true }))
+  registerDeveloperRoutes(app, context)
   registerTestRoutes(app, context)
   registerAuthRoutes(app, context)
   registerUsersRoutes(app, context)

@@ -55,13 +55,13 @@ export const registerImportRoutes = (app, { db, auth }) => {
         ? null
         : asNonEmptyString(input.engName, 'engName', 100)
       const role = asNonEmptyString(input.role, 'role', 100)
-      if (PROTECTED_ROLE_CODES.has(role)) {
+      if (PROTECTED_ROLE_CODES.has(role) && !(request.auth?.principalType === 'developer' && ['admin', 'super_admin'].includes(role))) {
         return response.status(403).json({ success: false, message: 'Admin accounts must be created with the local bootstrap script' })
       }
       const existingRole = await db.get('SELECT role_code FROM roles WHERE role_code = ? AND school_code = ?', role, request.user.schoolCode)
       if (!existingRole) throw new TypeError('role does not exist')
       const existingUser = await db.get('SELECT role_code FROM users WHERE user_code = ? AND school_code = ?', userCode, request.user.schoolCode)
-      if (existingUser && PROTECTED_ROLE_CODES.has(existingUser.role_code)) {
+      if (existingUser && PROTECTED_ROLE_CODES.has(existingUser.role_code) && request.auth?.principalType !== 'developer') {
         return response.status(403).json({ success: false, message: 'Admin accounts must be managed with the local bootstrap script' })
       }
       const passwordHash = await hashPassword(asNonEmptyString(input.password, 'password', 200))

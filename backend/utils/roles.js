@@ -1,4 +1,4 @@
-export const PROTECTED_ROLE_CODES = new Set(['super_admin', 'admin'])
+export const PROTECTED_ROLE_CODES = new Set(['super_admin', 'admin', 'developer'])
 
 export const normalizeRoleCode = (roleName) => roleName
   .trim()

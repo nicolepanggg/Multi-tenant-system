@@ -25,13 +25,13 @@ From `backend/`, create a school and its first administrator with:
 node scripts/create-user.js admin "your-password" "Administrator" super_admin school-a
 ```
 
-The last argument is the school code (defaults to `default`). The local script creates the school if needed, using its code as the initial Chinese name, and seeds its `admin` and `super_admin` roles. It also supports updating an existing administrator within that school. School provisioning is a local operation; there is no public school-creation API.
+The last argument is the school code (defaults to `default`). The local script creates the school if needed, using its code as the initial Chinese name, and seeds its `admin` and `super_admin` roles. It also supports updating an existing administrator within that school. School provisioning is available through the local script or the platform developer API; school accounts cannot provision schools.
 
 ## Main endpoints
 
 Route naming rule: every POST endpoint that imports business data must start with `/api/import/` (for example, `/api/import/users` and `/api/import/roles`). Authentication operations `/api/login` and `/api/logout` are not data imports. Template grant replacement uses PUT `/api/roles/:id/templates`.
 
-Template access uses two grants: developers enable a template for a school ID with `node scripts/template-access.js grant <schoolId> <templateCode> [templateName]`; school administrators assign enabled templates to their own roles. `node scripts/template-access.js list` lists school IDs; `revoke` removes the school grant and its role assignments. There is no HTTP endpoint for developer grants. See [the setup guide](../create_account.md#template-的兩步授權).
+Template access uses two grants: developers enable a template for a school ID with `node scripts/template-access.js grant <schoolId> <templateCode> [templateName]`; school administrators assign enabled templates to their own roles. `node scripts/template-access.js list` lists school IDs; `revoke` removes the school grant and its role assignments. Platform developer accounts can also manage grants through the authenticated `/api/developer` API; see the Developer section of the setup guide. See [the setup guide](../create_account.md#template-的兩步授權).
 
 | Method | Template endpoint | Behavior |
 | --- | --- | --- |
@@ -69,3 +69,5 @@ npm run dev
 npm test
 npm run check
 ```
+
+Platform developer accounts are stored separately from school users. Bootstrap with `node scripts/create-developer.js developer-account <password> [name]`, then POST `{ userCode, password }` to `/api/developer/login`. Every developer management request checks the active account in the database. See [Developer setup and endpoint reference](../create_account.md).

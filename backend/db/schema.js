@@ -1,4 +1,11 @@
 const sqliteTables = [
+  `CREATE TABLE IF NOT EXISTS developer_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_code TEXT NOT NULL UNIQUE,
+    chi_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+  )`,
   `CREATE TABLE IF NOT EXISTS schools (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     school_code TEXT NOT NULL UNIQUE,
@@ -43,7 +50,7 @@ const sqliteTables = [
     template_name TEXT NOT NULL
   )`,
 
-  // Only developer tooling grants templates to schools.
+  // Only platform developers grant templates to schools.
   `CREATE TABLE IF NOT EXISTS school_templates (
     school_id INTEGER NOT NULL REFERENCES schools(id),
     template_code TEXT NOT NULL REFERENCES templates(template_code),

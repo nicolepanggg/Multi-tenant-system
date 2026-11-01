@@ -255,7 +255,7 @@ node scripts/template-access.js list
 node scripts/template-access.js grant 1 tpl_activity "活動紀錄"
 ```
 
-這會建立或更新全系統共用的 Template 名稱，並開通該學校。若 Template 已建立，可省略名稱。開通學校不會自動授權任何角色；developer 開通功能只供本機腳本使用，校內管理員沒有開通 API。
+這會建立或更新全系統共用的 Template 名稱，並開通該學校。若 Template 已建立，可省略名稱。開通學校不會自動授權任何角色；developer API / CLI，校內管理員沒有開通 API。
 
 ### 第二步：學校管理員分配角色
 
@@ -284,6 +284,53 @@ node scripts/template-access.js revoke 1 tpl_activity
 這會清除該校的開通紀錄及所有角色對該 Template 的授權。重新開通後，學校需重新分配角色。各校權限獨立，其他學校不受影響。
 
 新增 `school_templates` 可在重啟時自動建立；既有的 `templates`、`role_templates` 若仍是之前的舊欄位結構，則不會自動變更。
+
+## Developer 平台帳戶
+
+Developer 帳戶獨立存於 `developer_accounts`，不屬於學校。學校的 `admin`、`super_admin` 仍只可管理自己學校，不能建立或取得 developer 權限。
+
+在 `backend/` 執行以下指令，自行替換密碼。同名帳戶會更新密碼、名稱並重新啟用：
+
+```powershell
+node scripts/create-developer.js developer-account "YOUR_STRONG_PASSWORD" "Developer"
+```
+
+後端啟動會自動建立資料表，但不會預設建立 developer 帳戶。
+
+Postman 使用 **POST** `http://localhost:3000/api/developer/login`，Body 選 raw JSON：
+
+```json
+{
+  "userCode": "developer-account",
+  "password": "YOUR_STRONG_PASSWORD"
+}
+```
+
+登入使用 HttpOnly Cookie，會取代目前的學校登入。登出使用 `POST /api/logout`。以下路徑均以 `/api/developer` 開頭，需要 developer Cookie：
+
+| Method | 路徑 | 用途／Body |
+| --- | --- | --- |
+| GET | `/schools` | 查看所有學校 |
+| POST | `/import/schools` | 建立學校或更新名稱：`{"schoolCode":"school-a","schoolName":"學校甲"}` |
+| PATCH | `/schools/school-a` | 啟用／停用：`{"status":1}` 或 `{"status":0}` |
+| GET | `/templates` | 查看全平台 Template |
+| POST | `/import/templates` | 新增／更新：`{"templateCode":"tpl_activity","templateName":"活動紀錄"}` |
+| DELETE | `/templates/tpl_activity` | 刪除 Template，同步清除所有學校及角色相關授權 |
+| GET | `/school-templates` | 查看所有學校 Template 授權 |
+| PUT | `/schools/school-a/templates/tpl_activity` | 授權學校使用既有 Template，無需 Body |
+| DELETE | `/schools/school-a/templates/tpl_activity` | 撤銷學校及該校角色的相關授權 |
+| GET | `/schools/school-a/users` | 查看指定學校用戶，不包含密碼雜湊 |
+| GET | `/schools/school-a/roles` | 查看指定學校角色 |
+| POST | `/schools/school-a/import/users` | 使用原用戶匯入格式；developer 亦可建立／更新該校 admin、super_admin |
+| POST | `/schools/school-a/import/roles` | 使用原角色匯入格式 |
+| PATCH | `/schools/school-a/update/roles` | 使用原角色更新格式 |
+| DELETE | `/schools/school-a/update/roles/:id` | 刪除該校未使用的自訂角色 |
+| GET | `/schools/school-a/school/templates` | 查看該校已獲授權的 Template |
+| PUT | `/schools/school-a/roles/:id/templates` | 設定角色授權：`{"templateCodes":["tpl_activity"]}` |
+
+目標學校以 URL 為準，Body 的 schoolCode 不能改變操作範圍。角色 ID 必須屬於指定學校。學校用戶仍須同時通過學校及角色的 Template 授權；撤銷後重新開通不會恢復舊角色授權。
+
+Developer 管理 API 每次都檢查帳戶是否啟用。將 `developer_accounts.is_active` 設為 `0` 可立即阻止現有 Cookie 繼續操作。此版本提供後端 API 和 Postman 流程，尚未提供 developer 專用前端畫面。
 
 ## 參考文件
 

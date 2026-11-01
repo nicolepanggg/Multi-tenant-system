@@ -4,7 +4,7 @@ import { config } from '../config.js'
 import { createDatabase, initializeDatabase } from '../db/database.js'
 import { asInteger, asNonEmptyString } from '../utils/validation.js'
 
-// Local developer operation; there is intentionally no public school-grant API.
+// Shared by local developer tooling and authenticated platform developer APIs.
 export const setSchoolTemplateAccess = (db, action, schoolId, templateCode, templateName) => {
   if (!['grant', 'revoke'].includes(action)) throw new TypeError('action must be grant or revoke')
   asInteger(schoolId, 'schoolId', 1, Number.MAX_SAFE_INTEGER)
