@@ -83,7 +83,7 @@ const createAuthMiddleware = ({ db, appConfig = config } = {}) => {
   }
 
   const verifyDeveloper = async (request, response, next) => {
-    if (request.auth?.principalType !== 'developer' || request.user?.role !== 'developer') {
+    if (request.auth?.principalType !== 'developer' || request.user?.role !== 'developer-admin') {
       return response.status(403).json({ success: false, message: 'Developer access required' })
     }
     try {
@@ -133,6 +133,9 @@ export const createApp = ({ db, appConfig = config } = {}) => {
 
   app.use('/api', (_request, response) => response.status(404).json({ success: false, message: 'API route not found' }))
   app.use((error, request, response, _next) => {
+    if (error?.type === 'entity.parse.failed') {
+      return response.status(400).json({ success: false, message: 'Invalid JSON body. Check commas, quotes, and brackets; trailing commas are not allowed.', requestId: request.requestId })
+    }
     if (error?.name === 'MulterError' || error instanceof TypeError) {
       return response.status(400).json({ success: false, message: error.message, requestId: request.requestId })
     }

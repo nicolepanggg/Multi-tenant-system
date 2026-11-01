@@ -20,7 +20,7 @@ export const registerDeveloperRoutes = (app, { db, auth, appConfig }) => {
     if (!account?.is_active || !(await verifyPassword(password, account.password_hash))) {
       return res.status(401).json({ success: false, message: 'Invalid credentials' })
     }
-    const user = { userId: account.id, userCode: code, chiName: account.chi_name, role: 'developer', schoolCode: '__platform__', principalType: 'developer' }
+    const user = { userId: account.id, userCode: code, chiName: account.chi_name, role: 'developer-admin', schoolCode: '__platform__', principalType: 'developer' }
     const token = jwt.sign(user, appConfig.jwtSecret, { algorithm: 'HS256', expiresIn: appConfig.jwtExpiresIn, issuer: 'sheklei-api', audience: 'sheklei-web', subject: String(account.id) })
     res.cookie(appConfig.authCookieName, token, authCookieOptions)
     res.json({ success: true, user })
@@ -29,13 +29,44 @@ export const registerDeveloperRoutes = (app, { db, auth, appConfig }) => {
   app.use('/api/developer', auth.requireAuth, auth.requireDeveloper, router)
   router.get('/schools', async (_req, res) => res.json({ success: true, data: await db.all('SELECT * FROM schools ORDER BY id') }))
   router.post('/import/schools', async (req, res) => {
-    const code = asNonEmptyString(req.body?.schoolCode, 'schoolCode', 100)
-    const name = asNonEmptyString(req.body?.schoolName, 'schoolName', 255)
-    await db.transaction(async (tx) => {
-      await SQLITE_DATABASE_SCHEMA.seeds(tx, code, name)
-      await tx.run('UPDATE schools SET school_name_chi = ?, update_at = CURRENT_TIMESTAMP WHERE school_code = ?', name, code)
-    })
-    res.json({ success: true })
+    const input = Array.isArray(req.body) ? req.body : [req.body]
+    if (!input.length || input.length > 200) throw new TypeError('Provide 1 to 200 schools')
+    const seen = new Set()
+    const report = []
+    for (const [index, item] of input.entries()) {
+      let code = null
+      try {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) throw new TypeError('Each school must be an object')
+        code = asNonEmptyString(item.school_code ?? item.schoolCode, 'school_code', 100)
+        if (seen.has(code)) throw new TypeError(`Duplicate school_code: ${code}`)
+        seen.add(code)
+        const name = asNonEmptyString(item.school_name_chi ?? item.schoolNameChi ?? item.schoolName, 'school_name_chi', 255)
+        const englishKey = Object.hasOwn(item, 'school_name_eng') ? 'school_name_eng' : 'schoolNameEng'
+        const hasEnglishName = Object.hasOwn(item, englishKey)
+        const englishName = !hasEnglishName || item[englishKey] === null || item[englishKey] === ''
+          ? null : asNonEmptyString(item[englishKey], 'school_name_eng', 255)
+        const action = await db.transaction(async (tx) => {
+          const existing = await tx.get('SELECT id FROM schools WHERE school_code = ?', code)
+          await SQLITE_DATABASE_SCHEMA.seeds(tx, code, name)
+          await tx.run('UPDATE schools SET school_name_chi = ?, update_at = CURRENT_TIMESTAMP WHERE school_code = ?', name, code)
+          if (hasEnglishName) await tx.run('UPDATE schools SET school_name_eng = ? WHERE school_code = ?', englishName, code)
+          return existing ? 'updated' : 'created'
+        })
+        report.push({ row: index + 1, school_code: code, success: true, action })
+      } catch (error) {
+        if (!(error instanceof TypeError)) console.error(`[${req.requestId}] school import row ${index + 1}:`, error.message)
+        const reason = error instanceof TypeError ? error.message
+          : error.code === 'ERR_SQLITE_ERROR' && error.errcode === 19
+            ? 'Database constraint rejected this school; no changes saved for this row'
+            : 'Database write failed; no changes saved for this row. See server log with requestId'
+        report.push({ row: index + 1, school_code: code, success: false, reason })
+      }
+    }
+    const created = report.filter(row => row.success && row.action === 'created').length
+    const updated = report.filter(row => row.success && row.action === 'updated').length
+    const failures = report.filter(row => !row.success)
+    res.json({ success: failures.length === 0, total: input.length, created, updated,
+      failed: failures.length, ...(failures.length ? { report: failures } : {}), requestId: req.requestId })
   })
   router.patch('/schools/:schoolCode', async (req, res) => {
     const status = asInteger(req.body?.status, 'status', 0, 1)
@@ -57,7 +88,10 @@ export const registerDeveloperRoutes = (app, { db, auth, appConfig }) => {
     })
     res.status(result.affectedRows ? 200 : 404).json({ success: !!result.affectedRows })
   })
-  router.get('/school-templates', async (_req, res) => res.json({ success: true, data: await db.all('SELECT * FROM school_templates ORDER BY school_id, template_code') }))
+  router.get('/school-templates', async (_req, res) => res.json({ success: true, data: await db.all(`
+    SELECT s.school_code, st.template_code
+    FROM school_templates AS st JOIN schools AS s ON s.id = st.school_id
+    ORDER BY s.school_code, st.template_code`) }))
   for (const [method, action] of [['put', 'grant'], ['delete', 'revoke']]) {
     router[method]('/schools/:schoolCode/templates/:code', async (req, res) => {
       const school = await db.get('SELECT id FROM schools WHERE school_code = ?', req.params.schoolCode)

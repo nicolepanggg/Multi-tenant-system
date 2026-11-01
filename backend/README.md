@@ -31,7 +31,7 @@ The last argument is the school code (defaults to `default`). The local script c
 
 Route naming rule: every POST endpoint that imports business data must start with `/api/import/` (for example, `/api/import/users` and `/api/import/roles`). Authentication operations `/api/login` and `/api/logout` are not data imports. Template grant replacement uses PUT `/api/roles/:id/templates`.
 
-Template access uses two grants: developers enable a template for a school ID with `node scripts/template-access.js grant <schoolId> <templateCode> [templateName]`; school administrators assign enabled templates to their own roles. `node scripts/template-access.js list` lists school IDs; `revoke` removes the school grant and its role assignments. Platform developer accounts can also manage grants through the authenticated `/api/developer` API; see the Developer section of the setup guide. See [the setup guide](../create_account.md#template-的兩步授權).
+Template access uses two grants: developers enable a template for a school ID with `node scripts/template-access.js grant <schoolId> <templateCode> [templateName]`; school administrators assign enabled templates to their own roles. `node scripts/template-access.js list` lists school IDs; `revoke` removes the school grant and its role assignments. Platform developer accounts can also manage grants through the authenticated `/api/developer` API; see the developer guide. See [the setup guide](../developer_control.md).
 
 | Method | Template endpoint | Behavior |
 | --- | --- | --- |
@@ -70,4 +70,4 @@ npm test
 npm run check
 ```
 
-Platform developer accounts are stored separately from school users. Bootstrap with `node scripts/create-developer.js developer-account <password> [name]`, then POST `{ userCode, password }` to `/api/developer/login`. Every developer management request checks the active account in the database. See [Developer setup and endpoint reference](../create_account.md).
+Platform developer accounts are stored separately from school users. Bootstrap with `node scripts/create-developer.js developer-admin <password> [name]`, then POST `{ userCode, password }` to `/api/developer/login`. Every developer management request checks the active account in the database. See [Developer setup and endpoint reference](../developer_control.md).

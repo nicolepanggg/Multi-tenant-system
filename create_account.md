@@ -239,25 +239,9 @@ npm run test:all
 
 詳細範圍見 [E2E 測試文件](e2eTests/README.md)。Postman 手動測試會修改目前後端連接的資料庫；自動測試則使用獨立測試資料庫。
 
-## Template 的兩步授權
+## Template 學校管理
 
-### 第一步：developer 開通學校
-
-在 `backend/` 目錄執行，先查看學校 ID：
-
-```powershell
-node scripts/template-access.js list
-```
-
-以下 `1` 只是範例，請替換成目標學校的實際 `id`：
-
-```powershell
-node scripts/template-access.js grant 1 tpl_activity "活動紀錄"
-```
-
-這會建立或更新全系統共用的 Template 名稱，並開通該學校。若 Template 已建立，可省略名稱。開通學校不會自動授權任何角色；developer API / CLI，校內管理員沒有開通 API。
-
-### 第二步：學校管理員分配角色
+### 學校管理員分配角色
 
 管理員在 Postman 登入後，使用 `GET {{baseUrl}}/school/templates` 查看該校已開通的 Template，再使用 `GET {{baseUrl}}/roles` 取得目標角色的 `roleId`。
 
@@ -274,63 +258,6 @@ PUT {{baseUrl}}/roles/{{roleId}}/templates
 此請求會完整替換該角色的 Template 清單，傳入 `[]` 可清除角色所有 Template 權限。不能指派其他學校的角色或尚未開通的 Template；失敗時原有清單保持不變。
 
 使用者登入後，`GET {{baseUrl}}/templates` 只列出同時獲學校及角色授權的 Template。`GET {{baseUrl}}/templates/tpl_activity` 會檢查兩層授權，再回傳 Template 名稱和代碼；目前沒有 Template 內容或填寫資料 API。管理員亦須角色授權才能使用 Template，但可透過 `/school/templates` 查看開通清單。
-
-developer 若要撤銷學校使用權，在 `backend/` 執行：
-
-```powershell
-node scripts/template-access.js revoke 1 tpl_activity
-```
-
-這會清除該校的開通紀錄及所有角色對該 Template 的授權。重新開通後，學校需重新分配角色。各校權限獨立，其他學校不受影響。
-
-新增 `school_templates` 可在重啟時自動建立；既有的 `templates`、`role_templates` 若仍是之前的舊欄位結構，則不會自動變更。
-
-## Developer 平台帳戶
-
-Developer 帳戶獨立存於 `developer_accounts`，不屬於學校。學校的 `admin`、`super_admin` 仍只可管理自己學校，不能建立或取得 developer 權限。
-
-在 `backend/` 執行以下指令，自行替換密碼。同名帳戶會更新密碼、名稱並重新啟用：
-
-```powershell
-node scripts/create-developer.js developer-account "YOUR_STRONG_PASSWORD" "Developer"
-```
-
-後端啟動會自動建立資料表，但不會預設建立 developer 帳戶。
-
-Postman 使用 **POST** `http://localhost:3000/api/developer/login`，Body 選 raw JSON：
-
-```json
-{
-  "userCode": "developer-account",
-  "password": "YOUR_STRONG_PASSWORD"
-}
-```
-
-登入使用 HttpOnly Cookie，會取代目前的學校登入。登出使用 `POST /api/logout`。以下路徑均以 `/api/developer` 開頭，需要 developer Cookie：
-
-| Method | 路徑 | 用途／Body |
-| --- | --- | --- |
-| GET | `/schools` | 查看所有學校 |
-| POST | `/import/schools` | 建立學校或更新名稱：`{"schoolCode":"school-a","schoolName":"學校甲"}` |
-| PATCH | `/schools/school-a` | 啟用／停用：`{"status":1}` 或 `{"status":0}` |
-| GET | `/templates` | 查看全平台 Template |
-| POST | `/import/templates` | 新增／更新：`{"templateCode":"tpl_activity","templateName":"活動紀錄"}` |
-| DELETE | `/templates/tpl_activity` | 刪除 Template，同步清除所有學校及角色相關授權 |
-| GET | `/school-templates` | 查看所有學校 Template 授權 |
-| PUT | `/schools/school-a/templates/tpl_activity` | 授權學校使用既有 Template，無需 Body |
-| DELETE | `/schools/school-a/templates/tpl_activity` | 撤銷學校及該校角色的相關授權 |
-| GET | `/schools/school-a/users` | 查看指定學校用戶，不包含密碼雜湊 |
-| GET | `/schools/school-a/roles` | 查看指定學校角色 |
-| POST | `/schools/school-a/import/users` | 使用原用戶匯入格式；developer 亦可建立／更新該校 admin、super_admin |
-| POST | `/schools/school-a/import/roles` | 使用原角色匯入格式 |
-| PATCH | `/schools/school-a/update/roles` | 使用原角色更新格式 |
-| DELETE | `/schools/school-a/update/roles/:id` | 刪除該校未使用的自訂角色 |
-| GET | `/schools/school-a/school/templates` | 查看該校已獲授權的 Template |
-| PUT | `/schools/school-a/roles/:id/templates` | 設定角色授權：`{"templateCodes":["tpl_activity"]}` |
-
-目標學校以 URL 為準，Body 的 schoolCode 不能改變操作範圍。角色 ID 必須屬於指定學校。學校用戶仍須同時通過學校及角色的 Template 授權；撤銷後重新開通不會恢復舊角色授權。
-
-Developer 管理 API 每次都檢查帳戶是否啟用。將 `developer_accounts.is_active` 設為 `0` 可立即阻止現有 Cookie 繼續操作。此版本提供後端 API 和 Postman 流程，尚未提供 developer 專用前端畫面。
 
 ## 參考文件
 

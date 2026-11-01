@@ -1,0 +1,390 @@
+# Developer 平台帳戶
+
+本文件集中說明平台 Developer 的操作。學校帳戶操作請參閱 [create_account.md](create_account.md)。目前提供後端 API／Postman 操作，沒有 Developer 專用前端管理畫面。
+
+Developer 帳戶獨立存於 `developer_accounts`，不屬於學校。學校的 `admin`、`super_admin` 仍只可管理自己學校，不能建立或取得 developer 權限。
+
+平台 Developer 身份的角色代碼統一為 `developer-admin`。受保護的角色代碼只有以下三個，不能透過一般角色匯入 API 建立：
+
+```js
+export const PROTECTED_ROLE_CODES = new Set(['super_admin', 'admin', 'developer-admin'])
+```
+
+下方範例的登入帳戶名稱（`userCode`）亦使用 `developer-admin`，角色代碼（`role`）固定為 `developer-admin`。帳戶名稱可自行命名，角色代碼由後端登入時設定。學校不能透過一般匯入 API 建立此角色或指派此角色給用戶；平台權限由獨立的 Developer 帳戶及後端身份驗證決定。
+
+在 `backend/` 執行以下指令，自行替換密碼。同名帳戶會更新密碼、名稱並重新啟用：
+
+```powershell
+node scripts/create-developer.js developer-admin "YOUR_STRONG_PASSWORD" "Developer"
+```
+
+PW:OctopusPass123!
+
+
+後端啟動會自動建立資料表，但不會預設建立 developer 帳戶。
+
+回到專案根目錄啟動後端：
+
+```powershell
+cd ..
+npm run dev:backend
+```
+
+建立 Postman Collection，設定變數 `baseUrl` 為 `http://localhost:3000/api`。Authorization 選 **No Auth**，有 JSON 的請求使用 **raw → JSON**。保持 Cookie jar 啟用，所有請求統一使用 `localhost`，避免與 `127.0.0.1` 混用。
+
+Postman 使用 **POST** `{{baseUrl}}/developer/login`，Body 選 raw JSON（不需要 schoolCode）：
+
+```json
+{
+  "userCode": "developer-admin",
+  "password": "YOUR_STRONG_PASSWORD" // OctopusPass123!
+}
+```
+
+登入使用 HttpOnly Cookie，會取代目前的學校登入。登出使用 `POST /api/logout`。以下路徑均以 `/api/developer` 開頭，需要 developer Cookie：
+
+| Method | 路徑 | 用途／Body |
+| --- | --- | --- |
+| GET | `/schools` | 查看所有學校 |
+| POST | `/import/schools` | 依 school_code 新增或更新；支援單一物件或最多 200 間學校的陣列，格式見下方 |
+| PATCH | `/schools/school-a` | 啟用／停用：`{"status":1}` 或 `{"status":0}` |
+| GET | `/templates` | 查看全平台 Template |
+| POST | `/import/templates` | 新增／更新：`{"templateCode":"tpl_activity","templateName":"活動紀錄"}` |
+| DELETE | `/templates/tpl_activity` | 刪除 Template，同步清除所有學校及角色相關授權 |
+| GET | `/school-templates` | 查看所有學校 Template 授權，以 school_code 識別學校 |
+| PUT | `/schools/school-a/templates/tpl_activity` | 授權學校使用既有 Template，無需 Body |
+| DELETE | `/schools/school-a/templates/tpl_activity` | 撤銷學校及該校角色的相關授權 |
+| GET | `/schools/school-a/users` | 查看指定學校用戶，不包含密碼雜湊 |
+| GET | `/schools/school-a/roles` | 查看指定學校角色 |
+| POST | `/schools/school-a/import/users` | 使用原用戶匯入格式；developer 亦可建立／更新該校 admin、super_admin |
+| POST | `/schools/school-a/import/roles` | 使用原角色匯入格式 |
+| PATCH | `/schools/school-a/update/roles` | 使用原角色更新格式 |
+| DELETE | `/schools/school-a/update/roles/:id` | 刪除該校未使用的自訂角色 |
+| GET | `/schools/school-a/school/templates` | 查看該校已獲授權的 Template |
+| PUT | `/schools/school-a/roles/:id/templates` | 設定角色授權：`{"templateCodes":["tpl_activity"]}` |
+
+目標學校以 URL 為準，Body 的 schoolCode 不能改變操作範圍。角色 ID 必須屬於指定學校。學校用戶仍須同時通過學校及角色的 Template 授權；撤銷後重新開通不會恢復舊角色授權。
+
+Developer 管理 API 每次都檢查帳戶是否啟用。將 `developer_accounts.is_active` 設為 `0` 可立即阻止現有 Cookie 繼續操作。此版本提供後端 API 和 Postman 流程，尚未提供 developer 專用前端畫面。
+
+
+## 新增學校及建立管理員：完整流程
+
+先完成上方 Developer 登入，再依序發送以下請求。
+
+### 1. 批次新增或更新學校
+
+```http
+POST {{baseUrl}}/developer/import/schools
+```
+
+```json
+[
+  {
+    "school_code": "octopus-school",
+    "school_name_chi": "百找余學校",
+    "school_name_eng": "Octopus School"
+  },
+  {
+    "school_code": "cuttlefish-school",
+    "school_name_chi": "墨魚學校",
+    "school_name_eng": "Cuttlefish School"
+  }
+]
+```
+
+新增成功時，系統會建立學校及其 `admin`、`super_admin` 角色，但不會自動建立管理員帳戶。同一 `school_code` 再次提交會更新學校名稱，不會建立第二間學校。HTTP `200` 表示已完成逐筆處理，不保證每筆都已儲存。
+
+`school_code` 及 `school_name_chi` 必填，`school_name_eng` 選填。資料庫已有相同 school_code 時更新名稱，沒有時新增學校。更新不改變學校 ID、狀態或既有用戶；新學校預設啟用，並建立基本管理員角色。
+
+一次支援 1 至 200 間學校，也可直接提交單一物件。每筆獨立處理及儲存；某筆無效或寫入失敗只回滾該筆，其他資料繼續處理。同批相同 school_code 只處理第一次出現的資料，後續同代碼資料列為失敗。JSON 最後一個欄位後不能加逗號。
+
+#### 查看成功及失敗報告
+
+有效的匯入請求回傳 HTTP `200`，即使部分或全部資料列失敗也相同。請查看回應中的報告：
+
+| 欄位 | 意義 |
+| --- | --- |
+| `success` | 全部成功為 `true`；任何一筆失敗為 `false` |
+| `total` | 本次提交的總筆數 |
+| `created` | 成功新增筆數 |
+| `updated` | 成功修改筆數；已有 school_code 寫入成功即計入，包含名稱相同的情況 |
+| `failed` | 未儲存筆數 |
+| `report` | 只在有失敗時回傳，僅列出失敗項目；全部成功時省略 |
+| `report[].row` | 原始陣列中的位置，從 1 開始 |
+| `report[].school_code` | 該筆學校代碼；無法取得有效代碼時為 `null` |
+| `report[].success` | 固定為 `false`，表示該筆未儲存 |
+| `report[].reason` | 失敗時回傳未儲存原因 |
+| `requestId` | 用於查找後端日誌的請求識別碼 |
+
+例如提交以下資料，第二筆缺少中文校名：
+
+```json
+[
+  {
+    "school_code": "octopus-school",
+    "school_name_chi": "百找余學校",
+    "school_name_eng": "Octopus School"
+  },
+  {
+    "school_code": "cuttlefish-school",
+    "school_name_eng": "Cuttlefish School"
+  }
+]
+```
+
+若 octopus-school 已存在且更新成功，會得到以下報告。第一筆的更新已儲存，第二筆不會儲存，也不會影響第一筆：
+
+```json
+{
+  "success": false,
+  "total": 2,
+  "created": 0,
+  "updated": 1,
+  "failed": 1,
+  "report": [
+    { "row": 2, "school_code": "cuttlefish-school", "success": false, "reason": "school_name_chi must be a string" }
+  ],
+  "requestId": "請求識別碼"
+}
+```
+
+空陣列、超過 200 筆或 JSON 格式錯誤仍回傳 `400`，不處理任何資料。資料庫錯誤會回傳安全的失敗原因，詳細錯誤可使用 requestId 對照後端日誌。
+
+全部成功時不包含 `report`，例如新增一間及修改一間：
+
+```json
+{
+  "success": true,
+  "total": 2,
+  "created": 1,
+  "updated": 1,
+  "failed": 0,
+  "requestId": "請求識別碼"
+}
+```
+
+重新提交時，依 `row` 及 `reason` 修正失敗資料，僅重送失敗的項目即可。重送後的 `row` 會依新陣列重新從 1 編號。
+
+更新時省略 `school_name_eng` 會保留原英文名稱，傳入 `null` 或空字串則清空。舊格式 `schoolCode`、`schoolNameChi`（或 `schoolName`）及 `schoolNameEng` 仍支援；同時提供兩種格式時，以底線格式為準。以下其他操作仍以 school-a 示範，請替換為實際學校代碼。
+
+查看全部學校及其 ID：
+
+```http
+GET {{baseUrl}}/developer/schools
+```
+
+### 2. 建立學校管理員
+
+```http
+POST {{baseUrl}}/developer/schools/school-a/import/users
+```
+
+```json
+{
+  "userCode": "administrator",
+  "chiName": "學校管理員",
+  "engName": "School Administrator",
+  "role": "admin",
+  "password": "YOUR_SCHOOL_ADMIN_PASSWORD",
+  "isActive": true
+}
+```
+
+role 可選 `admin` 或 `super_admin`。同校同名帳戶會更新資料及密碼。停用帳戶可用相同匯入請求提交完整資料，將 `isActive` 改為 `false`。
+
+### 3. 驗證學校帳戶登入
+
+```http
+POST {{baseUrl}}/login
+```
+
+```json
+{
+  "schoolCode": "school-a",
+  "userCode": "administrator",
+  "password": "YOUR_SCHOOL_ADMIN_PASSWORD"
+}
+```
+
+登入後只能管理 school-a，且目前 Cookie 已切換為學校身份。繼續平台管理前，需重新登入 Developer。
+
+### 4. 啟用或停用學校
+
+使用 Developer 登入後發送：
+
+```http
+PATCH {{baseUrl}}/developer/schools/school-a
+```
+
+```json
+{ "status": 0 }
+```
+
+`0` 停用，`1` 啟用。停用後該校帳戶無法重新登入；目前一般學校 API 並非全部都會重新檢查學校狀態，因此不能將此操作視為立即撤銷所有既有學校登入。
+
+## 管理學校角色及用戶
+
+以下操作均使用 Developer Cookie，URL 的 school-a 可替換為目標學校代碼。
+
+新增自訂角色：
+
+```http
+POST {{baseUrl}}/developer/schools/school-a/import/roles
+```
+
+```json
+{ "roleName": "Teacher" }
+```
+
+系統產生角色代碼 `teacher`。以 `GET {{baseUrl}}/developer/schools/school-a/roles` 查看角色及 roleId，再建立該角色的用戶：
+
+```http
+POST {{baseUrl}}/developer/schools/school-a/import/users
+```
+
+```json
+{
+  "userCode": "teacher-001",
+  "chiName": "教師甲",
+  "role": "teacher",
+  "password": "YOUR_TEACHER_PASSWORD",
+  "isActive": true
+}
+```
+
+用 `GET {{baseUrl}}/developer/schools/school-a/users` 查看該校用戶。更新用戶沿用上述 POST，提交完整資料。
+
+修改自訂角色名稱：
+
+```http
+PATCH {{baseUrl}}/developer/schools/school-a/update/roles
+```
+
+```json
+{ "id": 123, "roleName": "Class Teacher" }
+```
+
+將 `123` 替換為該校實際 roleId。改名不改變角色代碼。刪除未使用的自訂角色：
+
+```http
+DELETE {{baseUrl}}/developer/schools/school-a/update/roles/123
+```
+
+角色仍有用戶時回傳 `409`。受保護角色不能透過這些角色 API 建立、改名或刪除。目前沒有刪除學校或用戶的 API；可使用停用操作。
+
+## 管理 Template 及學校授權
+
+### 1. 新增或更新全平台 Template
+
+```http
+POST {{baseUrl}}/developer/import/templates
+```
+
+```json
+{
+  "templateCode": "tpl_activity",
+  "templateName": "活動紀錄"
+}
+```
+
+相同 templateCode 會更新名稱。使用 `GET {{baseUrl}}/developer/templates` 查看全部 Template。目前管理的是代碼及名稱，沒有 Template 內容或填寫資料 API。
+
+### 2. 開通學校使用權
+
+```http
+PUT {{baseUrl}}/developer/schools/school-a/templates/tpl_activity
+```
+
+無需 Body；學校及 Template 必須已存在。使用 `GET {{baseUrl}}/developer/school-templates` 查看全部學校授權，或 `GET {{baseUrl}}/developer/schools/school-a/school/templates` 查看該校已開通的清單。
+
+`GET /api/developer/school-templates` 不需要 Body，回應以 `school_code` 識別學校，不再回傳數字 `school_id`。例如：
+
+```json
+{
+  "success": true,
+  "data": [
+    { "school_code": "octopus-school", "template_code": "tpl_activity" },
+    { "school_code": "cuttlefish-school", "template_code": "tpl_academic" }
+  ]
+}
+```
+
+授權及撤銷的 URL 同樣使用學校代碼，例如 `/api/developer/schools/octopus-school/templates/tpl_activity`。資料庫內部保留 school_id 關聯，API 會轉換成 school_code。
+
+### 3. 分配角色使用權
+
+先取得該校角色 ID，再發送：
+
+```http
+PUT {{baseUrl}}/developer/schools/school-a/roles/123/templates
+```
+
+```json
+{ "templateCodes": ["tpl_activity"] }
+```
+
+這會完整替換該角色的 Template 清單；傳入 `[]` 清除所有角色授權。只能指派該校已開通的 Template，角色也必須屬於指定學校。學校管理員亦可自行分配校內角色，見學校帳戶教學。
+
+### 4. 撤銷或刪除
+
+撤銷單一學校的使用權，無需 Body：
+
+```http
+DELETE {{baseUrl}}/developer/schools/school-a/templates/tpl_activity
+```
+
+同步清除該校相關角色授權，其他學校不受影響。重新開通後需重新分配角色。
+
+刪除全平台 Template，無需 Body：
+
+```http
+DELETE {{baseUrl}}/developer/templates/tpl_activity
+```
+
+此操作刪除 Template 及所有學校、角色的相關授權。
+
+## 常見回應與登出
+
+| 狀況 | 預期回應 |
+| --- | --- |
+| 成功登入或完成管理操作 | 200 |
+| 學校匯入已處理，但部分或全部資料列失敗 | 200；查看 `failed` 及 `report[].reason` |
+| 學校匯入為空陣列、超過 200 筆 | 400；不處理任何資料 |
+| 其他操作缺少必填欄位或格式錯誤 | 400 |
+| 未登入、登入密碼錯誤或 Developer 帳戶已停用 | 401 |
+| 使用學校帳戶存取 Developer 管理 API | 403 |
+| 角色未屬於指定學校或指定學校不存在 | 404 |
+| 刪除仍有用戶的角色 | 409 |
+| 登入嘗試過多 | 429 |
+
+登出：`POST {{baseUrl}}/logout`，無需 Body。用 `GET {{baseUrl}}/auth/me` 查看目前登入身份；此端點本身不代表 Developer 管理權限仍有效，管理 API 會另外檢查帳戶啟用狀態。
+
+## 本機腳本：Template 授權
+
+以下為直接操作後端資料庫的替代方式，無需先登入 Developer Cookie。請在 `backend/` 目錄執行，使用該目錄的環境設定。
+
+### 第一步：developer 開通學校
+
+在 `backend/` 目錄執行，先查看學校 ID：
+
+```powershell
+node scripts/template-access.js list
+```
+
+以下 `1` 只是範例，請替換成目標學校的實際 `id`：
+
+```powershell
+node scripts/template-access.js grant 1 tpl_activity "活動紀錄"
+```
+
+這會建立或更新全系統共用的 Template 名稱，並開通該學校。若 Template 已建立，可省略名稱。開通學校不會自動授權任何角色；只有開發者可透過本機腳本或 Developer API 開通，校內管理員沒有此權限。
+
+developer 若要撤銷學校使用權，在 `backend/` 執行：
+
+```powershell
+node scripts/template-access.js revoke 1 tpl_activity
+```
+
+這會清除該校的開通紀錄及所有角色對該 Template 的授權。重新開通後，學校需重新分配角色。各校權限獨立，其他學校不受影響。
+
