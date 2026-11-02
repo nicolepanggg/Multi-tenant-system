@@ -103,14 +103,6 @@ const sqliteTables = [
     PRIMARY KEY (school_code, role_code, permission),
     FOREIGN KEY (school_code, role_code) REFERENCES roles(school_code, role_code) ON DELETE CASCADE
   )`,
-  `CREATE TABLE IF NOT EXISTS activity_list_contributors (
-    school_code TEXT NOT NULL,
-    activity_list_id INTEGER NOT NULL,
-    user_code TEXT NOT NULL,
-    PRIMARY KEY (school_code, activity_list_id, user_code),
-    FOREIGN KEY (school_code, activity_list_id) REFERENCES activity_list(school_code, id) ON DELETE CASCADE,
-    FOREIGN KEY (school_code, user_code) REFERENCES users(school_code, user_code)
-  )`,
   `CREATE TABLE IF NOT EXISTS activity_list_approvers (
     school_code TEXT NOT NULL,
     activity_list_id INTEGER NOT NULL,

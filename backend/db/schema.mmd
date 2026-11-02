@@ -141,11 +141,6 @@ class ActivityRolePermission {
   +TEXT role_code PK FK
   +TEXT permission PK
 }
-class ActivityListContributor {
-  +TEXT school_code PK FK
-  +INTEGER activity_list_id PK FK
-  +TEXT user_code PK FK
-}
 class ActivityListApprover {
   +TEXT school_code PK FK
   +INTEGER activity_list_id PK FK
@@ -171,11 +166,9 @@ class ActivityListEvent {
   +TEXT create_at
 }
 Role "1" --> "0..*" ActivityRolePermission : school_code + role_code
-ActivityList "1" --> "0..*" ActivityListContributor : school_code + id
 ActivityList "1" --> "0..*" ActivityListApprover : school_code + id
 ActivityList "1" --> "0..*" ActivityListApproval : school_code + id
 ActivityList "1" --> "0..*" ActivityListEvent : school_code + id
-User "1" --> "0..*" ActivityListContributor : school_code + user_code
 User "1" --> "0..*" ActivityListApprover : school_code + user_code
 User "1" --> "0..*" ActivityListApproval : school_code + approver_user_code
 User "1" --> "0..*" ActivityListEvent : school_code + actor

@@ -830,7 +830,7 @@ PUT {{baseUrl}}/activity/roles/teacher/permissions
 { "permissions": ["manage", "grade", "submit"] }
 ```
 
-manage 可建立名單、指定填寫者及刪除未提交草稿；grade 可評分及退回成果；submit 可提交分數。admin／super_admin 自動具有這三項權限。
+manage 可建立名單及刪除未提交草稿；grade 可評分及退回成果；submit 可提交分數。admin／super_admin 自動具有這三項權限，但也不能代填或代提交學生的成果。
 
 ```http
 GET {{baseUrl}}/activities/by-code/{{activityCode}}/participants?limit=50&offset=0
@@ -855,23 +855,15 @@ PATCH {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participant
 { "impression": "活動後的感想", "media": "/uploads/photo.jpg" }
 ```
 
-兩個欄位均為最多 10000 字元的字串，會去除首尾空白；省略保留，空字串清空。media 仍是連結／路徑文字，未提供檔案上傳。老師不能因有評分權便修改學生內容；如需代填，由有 manage 權限者在草稿階段指定額外帳戶：
+兩個欄位均為最多 10000 字元的字串，會去除首尾空白；省略保留，空字串清空。media 仍是連結／路徑文字，未提供檔案上傳。只有該學生本人可以填寫，老師、管理員及其他帳戶不能代填。
 
-```http
-PUT {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}/contributors
-```
-
-```json
-{ "userCodes": ["helper01"] }
-```
-
-學生本人或指定帳戶完成後提交（無 Body）：
+學生本人完成後提交（無 Body）：
 
 ```http
 POST {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}/submit-content
 ```
 
-感想／media 至少一項非空才可提交。提交後鎖定內容及指定填寫者名單。切換為有 grade 權限老師，再 PATCH 同一筆紀錄儲存分數：
+感想／media 至少一項非空才可提交。提交後鎖定內容。切換為有 grade 權限老師，再 PATCH 同一筆紀錄儲存分數：
 
 ```json
 { "score": 80 }
@@ -907,7 +899,7 @@ POST {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantI
 
 需要學生修改成果時，有 grade 權限老師呼叫 `/return-content`，Body 為 `{"comment":"請補充內容"}`。只可在 status=0/1 退回；status=2 須先駁回，或由原提交者呼叫 `/withdraw-grade` 撤回。退回成果後學生重新提交，老師須重新儲存分數。已發布紀錄目前不可重開。
 
-GET 單筆路徑可查看審批歷史。展示清單使用 `GET .../participants?published=true`，只顯示 status=3，但仍需登入及 tpl_activity。一般帳戶只能讀自己／指定填寫／指定審批的紀錄及已發布紀錄；管理員或有工作流程權限角色可查看本校全部。
+GET 單筆路徑可查看審批歷史。展示清單使用 `GET .../participants?published=true`，只顯示 status=3，但仍需登入及 tpl_activity。一般帳戶只能讀自己／指定審批的紀錄及已發布紀錄；管理員或有工作流程權限角色可查看本校全部。
 
 ```http
 DELETE {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}

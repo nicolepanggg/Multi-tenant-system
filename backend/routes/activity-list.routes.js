@@ -40,12 +40,10 @@ export const registerActivityListRoutes = (app, { db, auth }) => {
     'SELECT 1 FROM activity_role_permissions WHERE school_code = ? AND role_code = ?', req.user.schoolCode, req.user.role)
   const event = (tx, req, row, action, comment = '') => tx.run(`INSERT INTO activity_list_events
     (school_code, activity_list_id, actor, action, comment) VALUES (?, ?, ?, ?, ?)`, row.schoolCode, row.id, req.user.userCode, action, comment)
-  const contributor = async (tx, req, row) => row.userCode === req.user.userCode || !!await tx.get(
-    'SELECT 1 FROM activity_list_contributors WHERE school_code = ? AND activity_list_id = ? AND user_code = ?', row.schoolCode, row.id, req.user.userCode)
-  const canRead = async (tx, req, row) => row.status === 3 || await staff(tx, req) || await contributor(tx, req, row) || !!await tx.get(
+  const owner = (req, row) => row.userCode === req.user.userCode
+  const canRead = async (tx, req, row) => row.status === 3 || await staff(tx, req) || owner(req, row) || !!await tx.get(
     'SELECT 1 FROM activity_list_approvers WHERE school_code = ? AND activity_list_id = ? AND user_code = ?', row.schoolCode, row.id, req.user.userCode)
   const data = async (tx, row) => ({ ...await tx.get(`SELECT ${fields} FROM activity_list WHERE id = ? AND school_code = ?`, row.id, row.schoolCode),
-    contributors: (await tx.all('SELECT user_code FROM activity_list_contributors WHERE school_code = ? AND activity_list_id = ? ORDER BY user_code', row.schoolCode, row.id)).map(r => r.user_code),
     approvers: (await tx.all('SELECT user_code FROM activity_list_approvers WHERE school_code = ? AND activity_list_id = ? ORDER BY user_code', row.schoolCode, row.id)).map(r => r.user_code),
     approvals: await tx.all(`SELECT approval_round AS approvalRound, approver_user_code AS approverUserCode, decision, comment, decided_at AS decidedAt
       FROM activity_list_approvals WHERE school_code = ? AND activity_list_id = ? ORDER BY approval_round, id`, row.schoolCode, row.id),
@@ -99,11 +97,9 @@ export const registerActivityListRoutes = (app, { db, auth }) => {
       let where = 'school_code = ? AND activity_code = ?'
       if (req.query.published === 'true') where += ' AND status = 3'
       else if (!await staff(tx, req)) {
-        where += ` AND (status = 3 OR user_code = ? OR EXISTS (SELECT 1 FROM activity_list_contributors c
-          WHERE c.school_code = activity_list.school_code AND c.activity_list_id = activity_list.id AND c.user_code = ?)
-          OR EXISTS (SELECT 1 FROM activity_list_approvers a WHERE a.school_code = activity_list.school_code
-          AND a.activity_list_id = activity_list.id AND a.user_code = ?))`
-        params.push(req.user.userCode, req.user.userCode, req.user.userCode)
+        where += ` AND (status = 3 OR user_code = ? OR EXISTS (SELECT 1 FROM activity_list_approvers a
+          WHERE a.school_code = activity_list.school_code AND a.activity_list_id = activity_list.id AND a.user_code = ?))`
+        params.push(req.user.userCode, req.user.userCode)
       }
       const rows = await tx.all(`SELECT ${fields} FROM activity_list WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`, ...params, limit, offset)
       const { total } = await tx.get(`SELECT COUNT(*) AS total FROM activity_list WHERE ${where}`, ...params)
@@ -134,7 +130,7 @@ export const registerActivityListRoutes = (app, { db, auth }) => {
     respond(res, result)
   })
 
-  // Contributors can edit only their own/designated content while it is a draft.
+  // Only the participant can edit their own content while it is a draft.
   app.patch(member, ...gate, withRow(async (tx, req, row) => {
     only(req.body, ['impression', 'media', 'score'])
     if (!Object.keys(req.body).length) throw new TypeError('Provide impression, media or score')
@@ -142,7 +138,7 @@ export const registerActivityListRoutes = (app, { db, auth }) => {
     const grading = Object.hasOwn(req.body, 'score')
     if (content && grading) throw new TypeError('Save content and score separately')
     if (content) {
-      if (!await contributor(tx, req, row)) return fail(403, 'Contributor access required')
+      if (!owner(req, row)) return fail(403, 'Only the participant can edit or submit content')
       if (row.submissionStatus !== 'draft' || row.status !== 0) return fail(409, 'Submitted content is locked; request a return')
     } else {
       if (!await permission(tx, req, 'grade') || row.userCode === req.user.userCode) return fail(403, 'Grade permission required; cannot grade yourself')
@@ -157,34 +153,29 @@ export const registerActivityListRoutes = (app, { db, auth }) => {
     return success(tx, row)
   }))
 
-  // Only administrators can choose approval requirements; managers may assign contributors.
-  for (const kind of ['contributors', 'approvers']) {
-    app.put(`${member}/${kind}`, ...gate, withRow(async (tx, req, row) => {
-      if (kind === 'approvers' ? !admin(req) : !await permission(tx, req, 'manage')) return fail(403, 'Assignment permission required')
-      only(req.body, ['userCodes'])
-      const users = codes(req.body.userCodes, 'userCodes')
-      if ([2, 3].includes(row.status) || (kind === 'contributors' && row.submissionStatus !== 'draft')) return fail(409, 'Assignments are locked')
-      for (const code of users) {
-        const user = await tx.get('SELECT role_code FROM users WHERE school_code = ? AND user_code = ? AND is_active = 1', row.schoolCode, code)
-        if (!user) return fail(404, 'Active same-school user not found')
-        if (kind === 'approvers') {
-          if (code === row.userCode) return fail(400, 'Participant cannot approve their own record')
-          const entitled = await tx.get(`SELECT 1 FROM role_templates WHERE school_code = ? AND role_code = ? AND template_code = 'tpl_activity'`, row.schoolCode, user.role_code)
-          if (!['admin', 'super_admin'].includes(user.role_code) && !entitled) return fail(400, 'Approver must have tpl_activity access')
-        }
-      }
-      // kind is selected from a fixed server-side list, never request input.
-      await tx.run(`DELETE FROM activity_list_${kind} WHERE school_code = ? AND activity_list_id = ?`, row.schoolCode, row.id)
-      for (const code of users) await tx.run(`INSERT INTO activity_list_${kind} VALUES (?, ?, ?)`, row.schoolCode, row.id, code)
-      await touch(tx, req, row)
-      await event(tx, req, row, `set-${kind}`, JSON.stringify(users))
-      return success(tx, row)
-    }))
-  }
+  // Only administrators can choose approval requirements.
+  app.put(`${member}/approvers`, ...gate, withRow(async (tx, req, row) => {
+    if (!admin(req)) return fail(403, 'Assignment permission required')
+    only(req.body, ['userCodes'])
+    const users = codes(req.body.userCodes, 'userCodes')
+    if ([2, 3].includes(row.status)) return fail(409, 'Assignments are locked')
+    for (const code of users) {
+      const user = await tx.get('SELECT role_code FROM users WHERE school_code = ? AND user_code = ? AND is_active = 1', row.schoolCode, code)
+      if (!user) return fail(404, 'Active same-school user not found')
+      if (code === row.userCode) return fail(400, 'Participant cannot approve their own record')
+      const entitled = await tx.get(`SELECT 1 FROM role_templates WHERE school_code = ? AND role_code = ? AND template_code = 'tpl_activity'`, row.schoolCode, user.role_code)
+      if (!['admin', 'super_admin'].includes(user.role_code) && !entitled) return fail(400, 'Approver must have tpl_activity access')
+    }
+    await tx.run('DELETE FROM activity_list_approvers WHERE school_code = ? AND activity_list_id = ?', row.schoolCode, row.id)
+    for (const code of users) await tx.run('INSERT INTO activity_list_approvers VALUES (?, ?, ?)', row.schoolCode, row.id, code)
+    await touch(tx, req, row)
+    await event(tx, req, row, 'set-approvers', JSON.stringify(users))
+    return success(tx, row)
+  }))
 
   app.post(`${member}/submit-content`, ...gate, withRow(async (tx, req, row) => {
     only(req.body ?? {}, [])
-    if (!await contributor(tx, req, row)) return fail(403, 'Contributor access required')
+    if (!owner(req, row)) return fail(403, 'Only the participant can edit or submit content')
     if (row.submissionStatus !== 'draft' || row.status !== 0) return fail(409, 'Content already submitted')
     if (!row.impression.trim() && !row.media.trim()) return fail(400, 'Provide impression or media before submitting')
     await tx.run("UPDATE activity_list SET submission_status = 'submitted', submission_at = CURRENT_TIMESTAMP WHERE id = ? AND school_code = ?", row.id, row.schoolCode)
