@@ -86,3 +86,9 @@ npm run check
 ```
 
 Platform developer accounts are stored separately from school users. Bootstrap with `node scripts/create-developer.js developer-admin <password> [name]`, then POST `{ userCode, password }` to `/api/developer/login`. Every developer management request checks the active account in the database. See [Developer setup and endpoint reference](../developer_control.md).
+
+Activity API fields: titleEn (required on creation), titleZh, descriptionEn, descriptionZh, academicYear and period. Legacy title/description inputs are accepted as English aliases. activityCode is generated as a UUID and stays stable on edits; existing codes are preserved. Startup preserves legacy records and maps title/description to English fields; former user_code values are not treated as participants.
+
+activity_list references activity through (school_code, activity_code), requires an existing activity and same-school users for participant/author/updated_by. Each student can join once per activity. status and score are integers defaulting to 0; business meanings/ranges remain undefined. Delete participants before deleting an activity (otherwise API returns 409). Participant management endpoints are not included yet.
+
+Startup migrates existing activity_list.activity_id references to activity_code, preserving participant IDs, status, score and audit fields in one transaction.

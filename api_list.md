@@ -93,11 +93,28 @@ Template API 管理代碼、名稱及授權；活動資料由下列 API 處理�
 | --- | --- | --- | --- |
 | GET | `/api/activities` | 已登入且有 tpl_activity 使用權 | 本校全部活動；limit 預設 50、最多 200，offset 預設 0 |
 | GET | `/api/activities/:id` | 已登入且有 tpl_activity 使用權 | 本校指定活動；跨校 ID 回傳 404 |
-| POST | `/api/import/activities` | 學校管理員且本校已開通 tpl_activity | `{"title":"閱讀日","sourceType":"manual","description":"全校活動","details":{"venue":"禮堂"}}`；單筆新增，成功 201 |
-| PATCH | `/api/activities/:id` | 學校管理員且本校已開通 tpl_activity | `{"title":"閱讀週","details":{"venue":"圖書館"}}`；只更新提供的業務欄位，details 整個替換 |
-| DELETE | `/api/activities/:id` | 學校管理員且本校已開通 tpl_activity | 無 Body；永久刪除本校指定活動 |
+| POST | `/api/import/activities` | 學校管理員且本校已開通 tpl_activity | `{"titleEn":"Reading Day","titleZh":"閱讀日","descriptionEn":"School reading event","descriptionZh":"全校閱讀活動","academicYear":"2026/27","period":"1","sourceType":"manual","details":{"venue":"禮堂"}}`；單筆新增，成功 201 |
+| PATCH | `/api/activities/:id` | 學校管理員且本校已開通 tpl_activity | `{"titleEn":"Reading Week","titleZh":"閱讀週","details":{"venue":"圖書館"}}`；只更新提供的業務欄位，details 整個替換 |
+| DELETE | `/api/activities/:id` | 學校管理員且本校已開通 tpl_activity | 無 Body；永久刪除本校指定活動；仍有參與紀錄時回傳 409 |
 
-一般角色可讀本校全部活動，需角色授權；admin、super_admin 沿用自動授權。title 必填（最多 255 字元）；sourceType 預設 manual（最多 100 字元），description 預設空字串（最多 10000 字元），details 必須是 JSON 物件、預設 {}。schoolCode、userCode、author 新增時由登入身份填入；author 及 userCode 修改時保留，updatedBy 取自最後修改者，不能由 Body 冒填。
+一般角色可讀本校全部活動，需角色授權；admin、super_admin 沿用自動授權。URL 的 `:id` 仍使用數字 `data.id`，不能直接換成 UUID。
+
+| API 欄位 | SQLite 欄位 | 規則 |
+| --- | --- | --- |
+| titleEn | title_en | 新增必填，去除首尾空白後不可為空，最多 255 字元 |
+| titleZh | title_zh | 選填，預設空字串，最多 10000 字元 |
+| descriptionEn / descriptionZh | description_en / description_zh | 選填，各預設空字串，各最多 10000 字元 |
+| academicYear / period | academic_year / period | 選填，省略預設空字串；提供時須為非空字串，各最多 100 字元 |
+| sourceType | source_type | 選填，預設 manual；提供時須為非空字串，最多 100 字元 |
+| details | details | JSON 物件，預設 {}；資料庫以 JSON TEXT 儲存 |
+
+舊輸入 `title`、`description` 仍分別接受為英文欄位的別名；新請求請使用上述欄位，避免同時提供別名與新名稱。回應使用新名稱，不再包含活動的 `userCode`。新增時 `schoolCode`、`author`、`updatedBy` 取自登入身份，`activityCode` 由後端自動產生 UUID。修改保留 author、schoolCode 及 activityCode，updatedBy 記錄最後修改者；Body 不能指定這些識別及操作紀錄欄位。
+
+單筆新增、查詢及修改回傳 `{ "success": true, "data": { ... } }`。data 包含 `id`、`activityCode`、`schoolCode`、`author`、`updatedBy`、上述業務欄位及 `createdAt`、`updatedAt`；details 還原為 JSON 物件。列表另回傳 total、limit、offset，依 id 由新到舊排序。
+
+`activity_list` 使用 `(school_code, activity_code)` 連接 activity，沒有 activity_id。activity_code 與所連接活動的代碼相同，學生、author 及 updated_by 均須屬於同校；`UNIQUE (school_code, activity_code, user_code)` 防止同一學生重複加入。school_code 本身不是 UNIQUE。status、score 為整數，預設 0，尚未定義狀態代碼或分數範圍。目前只有資料表，尚未提供參與名單管理 API；已有名單的活動須先移除參與紀錄才可刪除。
+
+後端啟動時保留舊活動及既有 activity_code，舊 title／description 轉入英文欄位；舊 activity_list.activity_id 自動轉為對應 activity_code，保留參與紀錄及操作紀錄。舊活動的建立者不會自動成為參與學生。
 
 ## 3. Developer 使用
 

@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { asInteger, asNonEmptyString } from '../utils/validation.js'
 import { requireTemplateAccess } from '../middlewares/template-access.js'
 
-const fields = `id, school_code AS schoolCode, user_code AS userCode, author,
-  updated_by AS updatedBy, source_type AS sourceType, title, description, details,
+const fields = `id, school_code AS schoolCode, activity_code AS activityCode, author,
+  updated_by AS updatedBy, source_type AS sourceType, title_en AS titleEn, title_zh AS titleZh,
+  description_en AS descriptionEn, description_zh AS descriptionZh,
+  academic_year AS academicYear, period, details,
   create_at AS createdAt, update_at AS updatedAt`
 const serialize = row => ({ ...row, details: JSON.parse(row.details) })
 const idFrom = req => asInteger(Number(req.params.id), 'id', 1, Number.MAX_SAFE_INTEGER)
@@ -47,13 +50,23 @@ export const registerActivityRoutes = (app, { db, auth }) => {
   app.get('/api/developer/activities/:id', auth.requireAuth, auth.requireDeveloper, detail(true))
 
   app.post('/api/import/activities', auth.requireAuth, auth.requireAdmin, access, async (req, res) => {
-    const title = asNonEmptyString(req.body?.title, 'title', 255)
+    const title = asNonEmptyString(req.body?.titleEn ?? req.body?.title, 'titleEn', 255)
+    const titleZh = req.body.titleZh === undefined ? '' : readDescription(req.body.titleZh)
+    const descriptionZh = req.body.descriptionZh === undefined ? '' : readDescription(req.body.descriptionZh)
+    const academicYear = req.body.academicYear === undefined ? '' : asNonEmptyString(req.body.academicYear, 'academicYear', 100)
+    const period = req.body.period === undefined ? '' : asNonEmptyString(req.body.period, 'period', 100)
+    const createdAt = new Date().toISOString()
+    const activityCode = randomUUID()
     const sourceType = req.body.sourceType === undefined ? 'manual' : asNonEmptyString(req.body.sourceType, 'sourceType', 100)
-    const description = req.body.description === undefined ? '' : readDescription(req.body.description)
+    const description = (req.body.descriptionEn ?? req.body.description) === undefined ? '' : readDescription(req.body.descriptionEn ?? req.body.description)
     const details = req.body.details === undefined ? '{}' : readDetails(req.body.details)
     const data = await db.transaction(async tx => {
-      const result = await tx.run(`INSERT INTO activity (school_code, user_code, author, updated_by, source_type, title, description, details)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, req.user.schoolCode, req.user.userCode, req.user.userCode, req.user.userCode, sourceType, title, description, details)
+      const result = await tx.run(`INSERT INTO activity
+        (school_code, activity_code, author, updated_by, source_type, title_en, title_zh,
+          description_en, description_zh, academic_year, period, details, create_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        req.user.schoolCode, activityCode, req.user.userCode, req.user.userCode, sourceType,
+        title, titleZh, description, descriptionZh, academicYear, period, details, createdAt)
       return tx.get(`SELECT ${fields} FROM activity WHERE id = ?`, result.insertId)
     })
     res.status(201).json({ success: true, data: serialize(data) })
@@ -64,13 +77,19 @@ export const registerActivityRoutes = (app, { db, auth }) => {
     const values = []
     const columns = []
     for (const [key, column, validate] of [
-      ['title', 'title', value => asNonEmptyString(value, 'title', 255)],
+      ['title', 'title_en', value => asNonEmptyString(value, 'title', 255)],
+      ['titleEn', 'title_en', value => asNonEmptyString(value, 'titleEn', 255)],
+      ['titleZh', 'title_zh', readDescription],
+      ['descriptionEn', 'description_en', readDescription],
+      ['descriptionZh', 'description_zh', readDescription],
+      ['academicYear', 'academic_year', value => asNonEmptyString(value, 'academicYear', 100)],
+      ['period', 'period', value => asNonEmptyString(value, 'period', 100)],
       ['sourceType', 'source_type', value => asNonEmptyString(value, 'sourceType', 100)],
-      ['description', 'description', readDescription], ['details', 'details', readDetails],
+      ['description', 'description_en', readDescription], ['details', 'details', readDetails],
     ]) {
       if (Object.hasOwn(input, key)) { columns.push(`${column} = ?`); values.push(validate(input[key])) }
     }
-    if (!columns.length) throw new TypeError('Provide title, sourceType, description or details')
+    if (!columns.length) throw new TypeError('Provide titleEn, titleZh, descriptionEn, descriptionZh, academicYear, period, sourceType or details')
     const data = await db.transaction(async tx => {
       const result = await tx.run(`UPDATE activity SET ${columns.join(', ')}, updated_by = ?, update_at = CURRENT_TIMESTAMP
         WHERE id = ? AND school_code = ?`, ...values, req.user.userCode, id, req.user.schoolCode)
@@ -81,6 +100,8 @@ export const registerActivityRoutes = (app, { db, auth }) => {
   })
   app.delete('/api/activities/:id', auth.requireAuth, auth.requireAdmin, access, async (req, res) => {
     const id = idFrom(req)
+    const participant = await db.get('SELECT id FROM activity_list WHERE activity_code = (SELECT activity_code FROM activity WHERE id = ? AND school_code = ?)', id, req.user.schoolCode)
+    if (participant) return res.status(409).json({ success: false, message: 'Remove activity participants before deleting the activity' })
     const result = await db.run('DELETE FROM activity WHERE id = ? AND school_code = ?', id, req.user.schoolCode)
     if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Activity not found' })
     res.json({ success: true, data: { id } })

@@ -757,14 +757,33 @@ POST {{baseUrl}}/import/activities
 
 ```json
 {
-  "title": "閱讀日",
+  "titleEn": "Reading Day",
+  "titleZh": "閱讀日",
   "sourceType": "manual",
-  "description": "全校閱讀活動",
+  "descriptionEn": "School reading event",
+  "descriptionZh": "全校閱讀活動",
+  "academicYear": "2026/27",
+  "period": "1",
   "details": { "venue": "禮堂", "date": "2026-11-20" }
 }
 ```
 
-成功回傳 201 及 data.id，請記下 activityId。schoolCode、userCode、author 自動由登入身份填入，不需提交。userCode 記錄原建立帳戶，author 記錄作者（本版本兩者相同）；修改時保留，updatedBy 自動記錄最後修改帳戶。details 為 JSON 物件，回應會還原為物件。
+成功回傳 201。將 `data.id` 存為 Collection 變數 `activityId`，另將 `data.activityCode` 存為 `activityCode`。activityCode 是後端自動產生的 UUID，修改活動名稱後保持不變。URL 仍使用數字 activityId，不可直接替換成 UUID。
+
+schoolCode、author、updatedBy 自動由登入身份填入，不需提交；活動已沒有 userCode 欄位。修改時保留 author，updatedBy 記錄最後修改帳戶。details 為 JSON 物件，回應會還原為物件。
+
+titleEn 必填，最多 255 字元。titleZh、descriptionEn、descriptionZh 選填，預設空字串，各最多 10000 字元。academicYear、period 選填，省略時預設空字串；提供時須為非空字串，各最多 100 字元。sourceType 預設 manual，details 預設 {}。舊 title／description 輸入仍接受為英文欄位別名，新請求請使用新名稱。完整規則見 [API reference](api_list.md#活動資料tpl_activity)。
+
+可在新增請求的 Post-response script 保存兩個識別值：
+
+```javascript
+pm.test('Activity created', function () {
+  pm.response.to.have.status(201);
+  const data = pm.response.json().data;
+  pm.collectionVariables.set('activityId', data.id);
+  pm.collectionVariables.set('activityCode', data.activityCode);
+});
+```
 
 查詢本校活動（均不需 Body）：
 
@@ -782,7 +801,7 @@ PATCH {{baseUrl}}/activities/{{activityId}}
 ```
 
 ```json
-{ "title": "閱讀週", "details": { "venue": "圖書館" } }
+{ "titleEn": "Reading Week", "titleZh": "閱讀週", "details": { "venue": "圖書館" } }
 ```
 
 永久刪除本校指定活動，不需 Body：
@@ -790,6 +809,16 @@ PATCH {{baseUrl}}/activities/{{activityId}}
 ```http
 DELETE {{baseUrl}}/activities/{{activityId}}
 ```
+
+成功回傳 200；如果 activity_list 尚有參與紀錄，回傳 409，須先移除參與紀錄。
+
+### 活動與參與名單的資料表關係
+
+activity 儲存活動資料，activity_list 儲存學生參與紀錄。兩表各自保留自增 id 主鍵，以 `(school_code, activity_code)` 複合外鍵連接；activity_list 的 activity_code 與對應活動相同，不再儲存 activity_id。school_code 不是單獨 UNIQUE，同校可以有多筆參與紀錄。
+
+必須先有活動及同校學生，才可新增參與紀錄；author、updated_by 亦須為同校帳戶。`UNIQUE (school_code, activity_code, user_code)` 限制同一學生每個活動只能加入一次。status、score 為整數，預設 0，狀態意義及分數範圍尚未設定。目前尚未提供名單管理 API，因此不能在 Postman 直接呼叫新增／修改名單端點。
+
+後端啟動會自動升級舊資料：保留既有活動代碼及參與資料，title／description 轉入英文欄位，舊 activity_id 連接轉成 activity_code。舊活動建立者不會自動加入學生名單。
 
 建議測試：未登入 GET 得到 401 → 本校未開通或老師角色未授權時 GET 得到 403 → 開通及分配角色後 GET 得到 200 → 老師 POST／PATCH／DELETE 得到 403 → 其他學校管理員查此 ID 得到 404 → 撤銷角色或學校授權後原登入立即失去存取權。撤銷授權不刪除活動資料，重新開通後仍可查看；一般老師需重新分配角色授權。DELETE 活動本身則會永久刪除紀錄。
 

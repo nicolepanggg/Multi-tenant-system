@@ -78,21 +78,38 @@ class Activity {
   <<table>>
   +INTEGER id PK
   +TEXT school_code FK
-  +TEXT user_code FK
+  +TEXT activity_code UK
   +TEXT author FK
   +TEXT updated_by FK
   +TEXT source_type
-  +TEXT title
-  +TEXT description
+  +TEXT title_en
+  +TEXT title_zh
+  +TEXT description_en
+  +TEXT description_zh
+  +TEXT academic_year
+  +TEXT period
   +TEXT details
   +TEXT create_at
   +TEXT update_at
 }
+class ActivityList {
+  <<table>>
+  +INTEGER id PK
+  +TEXT school_code FK
+  +TEXT activity_code FK
+  +TEXT user_code FK
+  +TEXT author FK
+  +TEXT updated_by FK
+  +INTEGER status
+  +INTEGER score
+  +TEXT create_at
+  +TEXT update_at
+}
 School "1" --> "0..*" Activity : school_code
-User "1" --> "0..*" Activity : school_code + user_code
-User "1" --> "0..*" Activity : school_code + author
-User "1" --> "0..*" Activity : school_code + updated_by
-note for Activity "Table: activity; all fields NOT NULL\nsource_type: DEFAULT manual; description: DEFAULT empty string\ndetails: JSON object encoded as TEXT, DEFAULT JSON object\nTemplate tpl_activity access is enforced by API, not a table foreign key"
+User "1" --> "0..*" Activity : school_code + author / updated_by
+Activity "1" --> "0..*" ActivityList : school_code + activity_code
+User "1" --> "0..*" ActivityList : school_code + user_code / author / updated_by
+note for ActivityList "UNIQUE (school_code, activity_code, user_code); status and score default 0; remove participants before deleting activity"
 
 School "1" --> "0..*" Role : school_code
 School "1" --> "0..*" User : school_code
