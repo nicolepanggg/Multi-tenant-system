@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+/*Layout*/
+@import "./layouts/_login.css";
+@import "./layouts/_accounts.css";
+@import "./layouts/_activity.css";
+@import "./layouts/_dashboard.css";
+@import "./layouts/_developer.css";
+@import "./layouts/_login.css";
+@import "./layouts/_logs.css";
+@import "./layouts/_report.css";
