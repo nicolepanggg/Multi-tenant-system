@@ -24,6 +24,10 @@ const school = [
   entry('DELETE', '/api/roles/by-code/:roleCode/templates/:templateCode', '移除單項手動授權', 'school-admin', 'school'),
 ]
 const activities = [
+  entry('GET', '/api/activities/by-code/:activityCode/participants', 'View school activity participants; requires tpl_activity', 'school', 'school'),
+  entry('POST', '/api/activities/by-code/:activityCode/participants', 'Add school activity participant; requires tpl_activity', 'school-admin', 'school'),
+  entry('PATCH', '/api/activities/by-code/:activityCode/participants/:participantId', 'Update participant status/score; requires tpl_activity', 'school-admin', 'school'),
+  entry('DELETE', '/api/activities/by-code/:activityCode/participants/:participantId', 'Remove school activity participant; requires tpl_activity', 'school-admin', 'school'),
   entry('GET', '/api/activities', '查看本校活動，須有 tpl_activity 使用權', 'school', 'school'),
   entry('GET', '/api/activities/:id', '查看本校指定活動，須有 tpl_activity 使用權', 'school', 'school'),
   entry('POST', '/api/import/activities', '新增本校活動，須已開通 tpl_activity', 'school-admin', 'school'),

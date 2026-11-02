@@ -1,3 +1,4 @@
+import { registerActivityListRoutes } from './routes/activity-list.routes.js'
 import { registerDeveloperRoutes } from './routes/developer.routes.js'
 import { registerEndpointRoutes } from './routes/endpoints.routes.js'
 import { registerActivityRoutes } from './routes/activity.routes.js'
@@ -140,6 +141,7 @@ export const createApp = ({ db, appConfig = config } = {}) => {
   const context = { db, appConfig, auth: createAuthMiddleware({ db, appConfig }) }
   app.get('/api/health', (_request, response) => response.json({ success: true }))
   registerActivityRoutes(app, context)
+  registerActivityListRoutes(app, context)
   registerDeveloperRoutes(app, context)
   registerEndpointRoutes(app, context)
   registerTestRoutes(app, context)

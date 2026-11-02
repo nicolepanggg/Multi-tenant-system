@@ -816,7 +816,40 @@ DELETE {{baseUrl}}/activities/{{activityId}}
 
 activity 儲存活動資料，activity_list 儲存學生參與紀錄。兩表各自保留自增 id 主鍵，以 `(school_code, activity_code)` 複合外鍵連接；activity_list 的 activity_code 與對應活動相同，不再儲存 activity_id。school_code 不是單獨 UNIQUE，同校可以有多筆參與紀錄。
 
-必須先有活動及同校學生，才可新增參與紀錄；author、updated_by 亦須為同校帳戶。`UNIQUE (school_code, activity_code, user_code)` 限制同一學生每個活動只能加入一次。status、score 為整數，預設 0，狀態意義及分數範圍尚未設定。目前尚未提供名單管理 API，因此不能在 Postman 直接呼叫新增／修改名單端點。
+必須先有活動及同校帳戶，才可新增參與紀錄；author、updated_by 亦須為同校帳戶。`UNIQUE (school_code, activity_code, user_code)` 限制同一帳戶每個活動只能加入一次。status、score 為整數，預設 0，狀態意義及分數範圍尚未設定。目前未限定參與者的角色或啟用狀態。
+
+### 在 Postman 管理參與名單
+
+沿用新增活動時保存的 `activityCode`。以下操作須本校已開通 tpl_activity；查看須角色有使用權，新增、修改、刪除另須 admin／super_admin。
+
+```http
+GET {{baseUrl}}/activities/by-code/{{activityCode}}/participants?limit=50&offset=0
+POST {{baseUrl}}/activities/by-code/{{activityCode}}/participants
+```
+
+POST 的 raw JSON（將 s001 換成現存本校帳戶）：
+
+```json
+{ "userCode": "s001", "status": 0, "score": 0 }
+```
+
+成功回傳 201，將 data.id 存為 `participantId`；重複加入為 409，活動或本校帳戶不存在為 404。
+
+```http
+PATCH {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}
+```
+
+```json
+{ "status": 1, "score": 80 }
+```
+
+PATCH 只接受 status／score 的修改，至少提供一個；須用 JSON 整數而非字串。作者、學校、活動和參與帳戶不會被 Body 改寫。
+
+```http
+DELETE {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}
+```
+
+DELETE 不需 Body，成功為 200，重複刪除為 404。測試時也應確認：未授權老師查看為 403、已授權老師查看為 200 但寫入為 403、跨校操作為 404、撤銷學校開通後管理員亦為 403。完整規則見 [活動參與名單 API](api_list.md#活動參與名單tpl_activity)。
 
 後端啟動會自動升級舊資料：保留既有活動代碼及參與資料，title／description 轉入英文欄位，舊 activity_id 連接轉成 activity_code。舊活動建立者不會自動加入學生名單。
 

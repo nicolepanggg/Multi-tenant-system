@@ -100,9 +100,12 @@ export const registerActivityRoutes = (app, { db, auth }) => {
   })
   app.delete('/api/activities/:id', auth.requireAuth, auth.requireAdmin, access, async (req, res) => {
     const id = idFrom(req)
-    const participant = await db.get('SELECT id FROM activity_list WHERE activity_code = (SELECT activity_code FROM activity WHERE id = ? AND school_code = ?)', id, req.user.schoolCode)
-    if (participant) return res.status(409).json({ success: false, message: 'Remove activity participants before deleting the activity' })
-    const result = await db.run('DELETE FROM activity WHERE id = ? AND school_code = ?', id, req.user.schoolCode)
+    const result = await db.transaction(async tx => {
+      const participant = await tx.get('SELECT id FROM activity_list WHERE activity_code = (SELECT activity_code FROM activity WHERE id = ? AND school_code = ?)', id, req.user.schoolCode)
+      if (participant) return { hasParticipants: true }
+      return tx.run('DELETE FROM activity WHERE id = ? AND school_code = ?', id, req.user.schoolCode)
+    })
+    if (result.hasParticipants) return res.status(409).json({ success: false, message: 'Remove activity participants before deleting the activity' })
     if (!result.affectedRows) return res.status(404).json({ success: false, message: 'Activity not found' })
     res.json({ success: true, data: { id } })
   })

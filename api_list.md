@@ -112,7 +112,22 @@ Template API 管理代碼、名稱及授權；活動資料由下列 API 處理�
 
 單筆新增、查詢及修改回傳 `{ "success": true, "data": { ... } }`。data 包含 `id`、`activityCode`、`schoolCode`、`author`、`updatedBy`、上述業務欄位及 `createdAt`、`updatedAt`；details 還原為 JSON 物件。列表另回傳 total、limit、offset，依 id 由新到舊排序。
 
-`activity_list` 使用 `(school_code, activity_code)` 連接 activity，沒有 activity_id。activity_code 與所連接活動的代碼相同，學生、author 及 updated_by 均須屬於同校；`UNIQUE (school_code, activity_code, user_code)` 防止同一學生重複加入。school_code 本身不是 UNIQUE。status、score 為整數，預設 0，尚未定義狀態代碼或分數範圍。目前只有資料表，尚未提供參與名單管理 API；已有名單的活動須先移除參與紀錄才可刪除。
+`activity_list` 使用 `(school_code, activity_code)` 連接 activity，沒有 activity_id。activity_code 與所連接活動的代碼相同，參與帳戶、author 及 updated_by 均須屬於同校；`UNIQUE (school_code, activity_code, user_code)` 防止同一帳戶重複加入。school_code 本身不是 UNIQUE。已有名單的活動須先移除參與紀錄才可刪除。
+
+### 活動參與名單（tpl_activity）
+
+名單路徑使用活動的 `activityCode`（新活動為 UUID）；舊活動代碼亦可使用。`:participantId` 是 activity_list 的數字 id。
+
+| Method | 路徑 | 權限／Body |
+| --- | --- | --- |
+| GET | `/api/activities/by-code/:activityCode/participants` | 有 tpl_activity 使用權；limit 預設 50、最多 200，offset 預設 0 |
+| POST | `/api/activities/by-code/:activityCode/participants` | 學校管理員及 tpl_activity；`{"userCode":"s001","status":0,"score":0}`；成功 201 |
+| PATCH | `/api/activities/by-code/:activityCode/participants/:participantId` | 學校管理員及 tpl_activity；`{"status":1,"score":80}`；至少提供一個欄位，成功 200 |
+| DELETE | `/api/activities/by-code/:activityCode/participants/:participantId` | 學校管理員及 tpl_activity；無 Body，成功 200 |
+
+所有操作只限本校，跨校或活動／參與紀錄不存在回傳 404。新增 userCode 必須是現存同校帳戶；目前不限制角色必須為 student，亦不以帳戶啟用狀態限制參與資格。重複加入回傳 409。status、score 預設 0，須為 JSON 整數且在 JavaScript 安全整數範圍內；字串、小數、布林及 null 回傳 400，尚未限定業務代碼或正負分數範圍。
+
+schoolCode、author、updatedBy 由登入身份決定；activityCode 由 URL 決定。PATCH 只修改 status／score，保留參與帳戶及作者，記錄最後修改者。名單回應 data 包含 id、activityCode、schoolCode、userCode、author、updatedBy、status、score、createdAt、updatedAt。GET 回傳 data 陣列及 total、limit、offset，依 id 由新到舊；空名單為 200，未知活動為 404。POST／PATCH 回傳單筆 data，DELETE 回傳 data.id。未登入 401，缺角色或學校開通權 403；撤銷權限立即生效。目前未提供 Developer 名單端點或批次名單匯入。
 
 後端啟動時保留舊活動及既有 activity_code，舊 title／description 轉入英文欄位；舊 activity_list.activity_id 自動轉為對應 activity_code，保留參與紀錄及操作紀錄。舊活動的建立者不會自動成為參與學生。
 
