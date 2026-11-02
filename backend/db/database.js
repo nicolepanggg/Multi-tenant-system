@@ -33,14 +33,36 @@ export const initializeDatabase = async ({ db }) => {
       const listSql = schema.tables.find(sql => sql.startsWith('CREATE TABLE IF NOT EXISTS activity_list ('))
       await transactionDb.run(listSql.replace('activity_list (', 'activity_list_upgrade ('))
       await transactionDb.run(`INSERT INTO activity_list_upgrade
-        (id, activity_code, school_code, user_code, author, updated_by, status, score, create_at, update_at)
+        (id, activity_code, school_code, user_code, author, updated_by, status, legacy_status, score, impression, media, create_at, update_at)
         SELECT p.id, (SELECT a.activity_code FROM activity a
           WHERE a.school_code = p.school_code AND a.id = p.activity_id),
-          p.school_code, p.user_code, p.author, p.updated_by, p.status, p.score, p.create_at, p.update_at
+          p.school_code, p.user_code, p.author, p.updated_by, 0, p.status, p.score,
+          ${participantColumns.some(c => c.name === 'impression') ? 'p.impression' : "''"},
+          ${participantColumns.some(c => c.name === 'media') ? 'p.media' : "''"}, p.create_at, p.update_at
         FROM activity_list p`)
       await transactionDb.run('DROP TABLE activity_list')
       await transactionDb.run('ALTER TABLE activity_list_upgrade RENAME TO activity_list')
     }
+    const currentParticipantColumns = await transactionDb.all('PRAGMA table_info(activity_list)')
+    if (!currentParticipantColumns.some(column => column.name === 'impression')) {
+      await transactionDb.run("ALTER TABLE activity_list ADD COLUMN impression TEXT NOT NULL DEFAULT ''")
+    }
+    if (!currentParticipantColumns.some(column => column.name === 'media')) {
+      await transactionDb.run("ALTER TABLE activity_list ADD COLUMN media TEXT NOT NULL DEFAULT ''")
+    }
+    const workflowColumns = [
+      ["submission_status", "TEXT NOT NULL DEFAULT 'draft' CHECK (submission_status IN ('draft', 'submitted'))"],
+      ['submission_at', 'TEXT'], ['grade_submitted_by', 'TEXT'], ['grade_submitted_at', 'TEXT'],
+      ['approval_round', 'INTEGER NOT NULL DEFAULT 0'], ['legacy_status', 'INTEGER'],
+    ]
+    const hasWorkflow = (await transactionDb.all('PRAGMA table_info(activity_list)')).some(column => column.name === 'submission_status')
+    for (const [name, definition] of workflowColumns) {
+      const columns = await transactionDb.all('PRAGMA table_info(activity_list)')
+      if (!columns.some(column => column.name === name)) await transactionDb.run(`ALTER TABLE activity_list ADD COLUMN ${name} ${definition}`)
+    }
+    // Previous numeric statuses had no workflow guarantees. Preserve them for reference,
+    // and require legacy records to complete the new submission/approval process.
+    if (!hasWorkflow) await transactionDb.run('UPDATE activity_list SET legacy_status = status, status = 0')
     await schema.seeds(transactionDb)
   })
 }

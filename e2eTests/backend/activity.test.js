@@ -127,7 +127,8 @@ test('participant integer-link migration preserves links and audit data', async 
     const row = await db.get('SELECT * FROM activity_list WHERE id = 9')
     assert.deepEqual({ ...row }, {
       id: 9, activity_code: 'existing-code', school_code: 'school-a', user_code: 'teacher', author: 'admin',
-      updated_by: 'admin', status: 2, score: 80, create_at: 'created', update_at: 'updated',
+      updated_by: 'admin', status: 0, legacy_status: 2, score: 80, impression: '', media: '',
+      submission_status: 'draft', submission_at: null, grade_submitted_by: null, grade_submitted_at: null, approval_round: 0, create_at: 'created', update_at: 'updated',
     })
     assert.equal((await db.get('SELECT activity_code FROM activity WHERE id = 42')).activity_code, 'existing-code')
     assert.deepEqual(await db.all('PRAGMA foreign_key_check'), [])

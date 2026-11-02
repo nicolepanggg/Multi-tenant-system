@@ -76,15 +76,73 @@ const sqliteTables = [
     user_code TEXT NOT NULL,
     author TEXT NOT NULL,
     updated_by TEXT NOT NULL,
-    status INTEGER NOT NULL DEFAULT 0 CHECK (typeof(status) = 'integer'),
+    status INTEGER NOT NULL DEFAULT 0 CHECK (status IN (0, 1, 2, 3)),
     score INTEGER NOT NULL DEFAULT 0 CHECK (typeof(score) = 'integer'),
+    impression TEXT NOT NULL DEFAULT '',
+    media TEXT NOT NULL DEFAULT '',
+    submission_status TEXT NOT NULL DEFAULT 'draft' CHECK (submission_status IN ('draft', 'submitted')),
+    submission_at TEXT,
+    grade_submitted_by TEXT,
+    grade_submitted_at TEXT,
+    approval_round INTEGER NOT NULL DEFAULT 0,
+    legacy_status INTEGER,
     create_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (school_code, id),
     UNIQUE (school_code, activity_code, user_code),
     FOREIGN KEY (school_code, activity_code) REFERENCES activity(school_code, activity_code),
     FOREIGN KEY (school_code, user_code) REFERENCES users(school_code, user_code),
     FOREIGN KEY (school_code, author) REFERENCES users(school_code, user_code),
     FOREIGN KEY (school_code, updated_by) REFERENCES users(school_code, user_code)
+  )`,
+  // Workflow privileges supplement tpl_activity; administrators have all privileges.
+  `CREATE TABLE IF NOT EXISTS activity_role_permissions (
+    school_code TEXT NOT NULL,
+    role_code TEXT NOT NULL,
+    permission TEXT NOT NULL CHECK (permission IN ('manage', 'grade', 'submit')),
+    PRIMARY KEY (school_code, role_code, permission),
+    FOREIGN KEY (school_code, role_code) REFERENCES roles(school_code, role_code) ON DELETE CASCADE
+  )`,
+  `CREATE TABLE IF NOT EXISTS activity_list_contributors (
+    school_code TEXT NOT NULL,
+    activity_list_id INTEGER NOT NULL,
+    user_code TEXT NOT NULL,
+    PRIMARY KEY (school_code, activity_list_id, user_code),
+    FOREIGN KEY (school_code, activity_list_id) REFERENCES activity_list(school_code, id) ON DELETE CASCADE,
+    FOREIGN KEY (school_code, user_code) REFERENCES users(school_code, user_code)
+  )`,
+  `CREATE TABLE IF NOT EXISTS activity_list_approvers (
+    school_code TEXT NOT NULL,
+    activity_list_id INTEGER NOT NULL,
+    user_code TEXT NOT NULL,
+    PRIMARY KEY (school_code, activity_list_id, user_code),
+    FOREIGN KEY (school_code, activity_list_id) REFERENCES activity_list(school_code, id) ON DELETE CASCADE,
+    FOREIGN KEY (school_code, user_code) REFERENCES users(school_code, user_code)
+  )`,
+  // Each submission snapshots its approvers; old rounds remain available as history.
+  `CREATE TABLE IF NOT EXISTS activity_list_approvals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    school_code TEXT NOT NULL,
+    activity_list_id INTEGER NOT NULL,
+    approval_round INTEGER NOT NULL,
+    approver_user_code TEXT NOT NULL,
+    decision TEXT NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending', 'approved', 'rejected')),
+    comment TEXT NOT NULL DEFAULT '',
+    decided_at TEXT,
+    UNIQUE (school_code, activity_list_id, approval_round, approver_user_code),
+    FOREIGN KEY (school_code, activity_list_id) REFERENCES activity_list(school_code, id) ON DELETE CASCADE,
+    FOREIGN KEY (school_code, approver_user_code) REFERENCES users(school_code, user_code)
+  )`,
+  `CREATE TABLE IF NOT EXISTS activity_list_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    school_code TEXT NOT NULL,
+    activity_list_id INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    comment TEXT NOT NULL DEFAULT '',
+    create_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (school_code, activity_list_id) REFERENCES activity_list(school_code, id) ON DELETE CASCADE,
+    FOREIGN KEY (school_code, actor) REFERENCES users(school_code, user_code)
   )`,
   // Developer-managed templates are shared by all schools.
   `CREATE TABLE IF NOT EXISTS templates (
@@ -113,6 +171,7 @@ const sqliteTables = [
 ]
 
 const sqliteIndexes = [
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_activity_list_school_id ON activity_list(school_code, id)',
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_activity_school_activity_code ON activity(school_code, activity_code)',
   'CREATE INDEX IF NOT EXISTS idx_activity_school_id ON activity(school_code, id)',
   'CREATE INDEX IF NOT EXISTS idx_users_school_role_active ON users(school_code, role_code, is_active)',

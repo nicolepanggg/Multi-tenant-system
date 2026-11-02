@@ -816,11 +816,21 @@ DELETE {{baseUrl}}/activities/{{activityId}}
 
 activity 儲存活動資料，activity_list 儲存學生參與紀錄。兩表各自保留自增 id 主鍵，以 `(school_code, activity_code)` 複合外鍵連接；activity_list 的 activity_code 與對應活動相同，不再儲存 activity_id。school_code 不是單獨 UNIQUE，同校可以有多筆參與紀錄。
 
-必須先有活動及同校帳戶，才可新增參與紀錄；author、updated_by 亦須為同校帳戶。`UNIQUE (school_code, activity_code, user_code)` 限制同一帳戶每個活動只能加入一次。status、score 為整數，預設 0，狀態意義及分數範圍尚未設定。目前未限定參與者的角色或啟用狀態。
+必須先有活動及同校帳戶，才可新增參與紀錄；`UNIQUE (school_code, activity_code, user_code)` 限制同一帳戶每個活動只能加入一次。名單建立不需審批。submissionStatus 表示學生成果的 draft／submitted；status 表示評分階段：0 未評分、1 評分草稿、2 待審、3 已發布。
 
 ### 在 Postman 管理參與名單
 
-沿用新增活動時保存的 `activityCode`。以下操作須本校已開通 tpl_activity；查看須角色有使用權，新增、修改、刪除另須 admin／super_admin。
+沿用新增活動時保存的 `activityCode`。所有操作須本校已開通 tpl_activity，登入角色亦須有使用權，包括學生角色。管理員先設定老師角色的工作流程權限（不會自動授予 tpl_activity）：
+
+```http
+PUT {{baseUrl}}/activity/roles/teacher/permissions
+```
+
+```json
+{ "permissions": ["manage", "grade", "submit"] }
+```
+
+manage 可建立名單、指定填寫者及刪除未提交草稿；grade 可評分及退回成果；submit 可提交分數。admin／super_admin 自動具有這三項權限。
 
 ```http
 GET {{baseUrl}}/activities/by-code/{{activityCode}}/participants?limit=50&offset=0
@@ -830,7 +840,7 @@ POST {{baseUrl}}/activities/by-code/{{activityCode}}/participants
 POST 的 raw JSON（將 s001 換成現存本校帳戶）：
 
 ```json
-{ "userCode": "s001", "status": 0, "score": 0 }
+{ "userCode": "s001" }
 ```
 
 成功回傳 201，將 data.id 存為 `participantId`；重複加入為 409，活動或本校帳戶不存在為 404。
@@ -839,19 +849,73 @@ POST 的 raw JSON（將 s001 換成現存本校帳戶）：
 PATCH {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}
 ```
 
+先切換為 s001 學生登入，PATCH 儲存成果草稿：
+
 ```json
-{ "status": 1, "score": 80 }
+{ "impression": "活動後的感想", "media": "/uploads/photo.jpg" }
 ```
 
-PATCH 只接受 status／score 的修改，至少提供一個；須用 JSON 整數而非字串。作者、學校、活動和參與帳戶不會被 Body 改寫。
+兩個欄位均為最多 10000 字元的字串，會去除首尾空白；省略保留，空字串清空。media 仍是連結／路徑文字，未提供檔案上傳。老師不能因有評分權便修改學生內容；如需代填，由有 manage 權限者在草稿階段指定額外帳戶：
+
+```http
+PUT {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}/contributors
+```
+
+```json
+{ "userCodes": ["helper01"] }
+```
+
+學生本人或指定帳戶完成後提交（無 Body）：
+
+```http
+POST {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}/submit-content
+```
+
+感想／media 至少一項非空才可提交。提交後鎖定內容及指定填寫者名單。切換為有 grade 權限老師，再 PATCH 同一筆紀錄儲存分數：
+
+```json
+{ "score": 80 }
+```
+
+score 必須是 JSON 安全整數；老師不可評自己的紀錄。儲存後 status=1。不能直接提交 status，亦不能同時修改內容和分數。
+
+管理員可在評分提交前指定審批老師；只有被指定的人可以審批，老師角色本身不代表可批准全部紀錄：
+
+```http
+PUT {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}/approvers
+```
+
+```json
+{ "userCodes": ["teacher02", "teacher03"] }
+```
+
+有 submit 權限老師提交評分（無 Body）：
+
+```http
+POST {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}/submit-grade
+```
+
+有指定審批人時 status=2；管理員未指定審批人時直接 status=3。提交者不可同時為審批人，提交後分數及審批名單鎖定。
+
+切換成每位指定審批老師，各自提交批准（無 Body 或可選 comment）：
+
+```http
+POST {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}/approve
+```
+
+全部批准才成為 status=3。駁回使用 `/reject`，Body 為 `{"comment":"請重核分數"}`，原因必填；紀錄回到 status=1。重新提交會建立全新審批輪次，不沿用上輪批准。
+
+需要學生修改成果時，有 grade 權限老師呼叫 `/return-content`，Body 為 `{"comment":"請補充內容"}`。只可在 status=0/1 退回；status=2 須先駁回，或由原提交者呼叫 `/withdraw-grade` 撤回。退回成果後學生重新提交，老師須重新儲存分數。已發布紀錄目前不可重開。
+
+GET 單筆路徑可查看審批歷史。展示清單使用 `GET .../participants?published=true`，只顯示 status=3，但仍需登入及 tpl_activity。一般帳戶只能讀自己／指定填寫／指定審批的紀錄及已發布紀錄；管理員或有工作流程權限角色可查看本校全部。
 
 ```http
 DELETE {{baseUrl}}/activities/by-code/{{activityCode}}/participants/{{participantId}}
 ```
 
-DELETE 不需 Body，成功為 200，重複刪除為 404。測試時也應確認：未授權老師查看為 403、已授權老師查看為 200 但寫入為 403、跨校操作為 404、撤銷學校開通後管理員亦為 403。完整規則見 [活動參與名單 API](api_list.md#活動參與名單tpl_activity)。
+DELETE 須 manage 權限，只可刪除 status=0 且 submissionStatus=draft 的名單，否則 409。不需 Body，成功為 200，重複刪除為 404。測試時確認學生不能改分數、老師不能自行移除審批人、提交後鎖定、跨校操作為 404、撤銷學校開通後管理員亦為 403。完整規則見 [活動參與名單 API](api_list.md#活動參與名單tpl_activity)。
 
-後端啟動會自動升級舊資料：保留既有活動代碼及參與資料，title／description 轉入英文欄位，舊 activity_id 連接轉成 activity_code。舊活動建立者不會自動加入學生名單。
+後端啟動會自動升級舊資料，保留活動代碼、參與者及內容。首次加入工作流程時，舊 status 存入 legacy_status，紀錄回到 status=0、submissionStatus=draft，須重新提交及評分；後續啟動不重設已升級紀錄。
 
 建議測試：未登入 GET 得到 401 → 本校未開通或老師角色未授權時 GET 得到 403 → 開通及分配角色後 GET 得到 200 → 老師 POST／PATCH／DELETE 得到 403 → 其他學校管理員查此 ID 得到 404 → 撤銷角色或學校授權後原登入立即失去存取權。撤銷授權不刪除活動資料，重新開通後仍可查看；一般老師需重新分配角色授權。DELETE 活動本身則會永久刪除紀錄。
 

@@ -121,15 +121,40 @@ Template API 管理代碼、名稱及授權；活動資料由下列 API 處理�
 | Method | 路徑 | 權限／Body |
 | --- | --- | --- |
 | GET | `/api/activities/by-code/:activityCode/participants` | 有 tpl_activity 使用權；limit 預設 50、最多 200，offset 預設 0 |
-| POST | `/api/activities/by-code/:activityCode/participants` | 學校管理員及 tpl_activity；`{"userCode":"s001","status":0,"score":0}`；成功 201 |
-| PATCH | `/api/activities/by-code/:activityCode/participants/:participantId` | 學校管理員及 tpl_activity；`{"status":1,"score":80}`；至少提供一個欄位，成功 200 |
-| DELETE | `/api/activities/by-code/:activityCode/participants/:participantId` | 學校管理員及 tpl_activity；無 Body，成功 200 |
+| GET | `/api/activities/by-code/:activityCode/participants/:participantId` | 查看可存取紀錄、審批名單及歷史 |
+| POST | `/api/activities/by-code/:activityCode/participants` | manage 權限；只接受 `{"userCode":"s001"}`；建立名單不需審批，成功 201 |
+| PATCH | `/api/activities/by-code/:activityCode/participants/:participantId` | 本人／指定填寫者儲存 `{"impression":"感想","media":"/path/photo.jpg"}`；或有 grade 權限者儲存 `{"score":80}`，兩者分開提交 |
+| DELETE | `/api/activities/by-code/:activityCode/participants/:participantId` | manage 權限；只可刪除未提交、未評分草稿 |
 
-所有操作只限本校，跨校或活動／參與紀錄不存在回傳 404。新增 userCode 必須是現存同校帳戶；目前不限制角色必須為 student，亦不以帳戶啟用狀態限制參與資格。重複加入回傳 409。status、score 預設 0，須為 JSON 整數且在 JavaScript 安全整數範圍內；字串、小數、布林及 null 回傳 400，尚未限定業務代碼或正負分數範圍。
+所有操作須登入、本校已開通 tpl_activity 且角色有使用權。新增 userCode 必須是現存同校帳戶，重複加入為 409，跨校／不存在為 404。學生角色亦須獲 tpl_activity 授權。admin／super_admin 自動擁有工作流程權限；其他角色由管理員設定：
 
-schoolCode、author、updatedBy 由登入身份決定；activityCode 由 URL 決定。PATCH 只修改 status／score，保留參與帳戶及作者，記錄最後修改者。名單回應 data 包含 id、activityCode、schoolCode、userCode、author、updatedBy、status、score、createdAt、updatedAt。GET 回傳 data 陣列及 total、limit、offset，依 id 由新到舊；空名單為 200，未知活動為 404。POST／PATCH 回傳單筆 data，DELETE 回傳 data.id。未登入 401，缺角色或學校開通權 403；撤銷權限立即生效。目前未提供 Developer 名單端點或批次名單匯入。
+| Method | 路徑 | Body／用途 |
+| --- | --- | --- |
+| GET | `/api/activity/roles/:roleCode/permissions` | 管理員查看角色權限 |
+| PUT | `/api/activity/roles/:roleCode/permissions` | 管理員完整替換 `{"permissions":["manage","grade","submit"]}`；[] 撤銷 |
 
-後端啟動時保留舊活動及既有 activity_code，舊 title／description 轉入英文欄位；舊 activity_list.activity_id 自動轉為對應 activity_code，保留參與紀錄及操作紀錄。舊活動的建立者不會自動成為參與學生。
+manage 管理學生名單及指定填寫者；grade 評分及退回成果；submit 提交評分。這些權限不取代 tpl_activity，亦不會自動授予審批權。所有工作流程寫入都使用 transaction；status 不能直接修改。未知 Body 欄位回傳 400。
+
+以下路徑以 `P = /api/activities/by-code/:activityCode/participants/:participantId` 表示：
+
+| Method | 路徑 | Body／權限及結果 |
+| --- | --- | --- |
+| PUT | `P/contributors` | `{"userCodes":["helper01"]}`；manage 權限；草稿時指定額外同校啟用帳戶，學生本人自動有填寫權 |
+| PUT | `P/approvers` | `{"userCodes":["teacher02","teacher03"]}`；只限管理員；指定同校啟用且有 tpl_activity 使用權的審批人；[] 表示不需審批 |
+| POST | `P/submit-content` | 無 Body 或 {}；學生本人／指定填寫者；感想或 media 至少一項非空，提交後鎖定內容 |
+| POST | `P/return-content` | `{"comment":"請補充內容"}`；grade 權限；退回成果並設 status=0，須重新提交及儲存分數 |
+| POST | `P/submit-grade` | 無 Body 或 {}；submit 權限；有審批人設 status=2，無人設 status=3 |
+| POST | `P/withdraw-grade` | 無 Body 或 {}；原評分提交者且仍有 submit 權限；只可撤回待審紀錄，設 status=1 |
+| POST | `P/approve` | 無 Body 或 `{"comment":"同意"}`；本輪指定審批人；全部批准後 status=3 |
+| POST | `P/reject` | `{"comment":"請重核分數"}`，原因必填；本輪指定審批人；設 status=1，重新提交會建立新一輪審批 |
+
+submissionStatus 為 draft／submitted，與評分 status 分開。status：0 未評分、1 評分草稿、2 待審、3 已發布。成果 submitted 後不能改感想／media；評分只可在成果已提交且 status=0/1 時修改，儲存後為 1。status=2/3 鎖定分數及審批名單。退回成果只接受 status=0/1；待審時須先駁回或由原提交者撤回。已發布紀錄在此版本不可重開。學生不能修改分數；不能評分或批准自己的學生紀錄，評分提交者不能同時為審批人。每輪審批決定及操作事件保留為歷史，不沿用上輪批准。只有管理員可清空審批名單，避免提交者自行跳過審批。
+
+schoolCode、author、updatedBy 由登入身份決定；activityCode 由 URL 決定。score 為 JSON 安全整數，尚未限定正負範圍。impression／media 為最多 10000 字元的字串，去除首尾空白，預設空字串；PATCH 省略保留，空字串清空。media 仍儲存路徑或連結，未提供實際檔案上傳。
+
+名單回應包含原識別、分數、感想、media、時間欄位，以及 submissionStatus、submissionAt、gradeSubmittedBy、gradeSubmittedAt、approvalRound、legacyStatus。單筆 GET 及寫入回應另含 contributors、approvers、approvals（各輪決定）、events（操作者、操作、原因、時間）。列表回傳 data、total、limit、offset；管理員／有工作流程權限角色可看本校全部，其他角色只可看自己／指定填寫／指定審批的紀錄及已發布紀錄。展示使用 `?published=true`，只回傳 status=3；仍須登入及 tpl_activity 使用權，並非公開網站端點。無存取權 403，狀態鎖定／重複操作 409，輸入無效 400。目前未提供 Developer 名單端點或批次匯入。
+
+後端啟動時保留舊活動及既有 activity_code，舊 title／description 轉入英文欄位；舊 activity_list.activity_id 自動轉為對應 activity_code。加入工作流程時，保留舊分數、感想及媒體，舊 status 存入 legacy_status，紀錄重設 status=0、submission_status=draft，須重新走提交流程，不會把舊狀態直接視為已審批。升級可重複執行，不重設已有工作流程紀錄。
 
 ## 3. Developer 使用
 

@@ -102,6 +102,14 @@ class ActivityList {
   +TEXT updated_by FK
   +INTEGER status
   +INTEGER score
+  +TEXT impression
+  +TEXT media
+  +TEXT submission_status
+  +TEXT submission_at
+  +TEXT grade_submitted_by
+  +TEXT grade_submitted_at
+  +INTEGER approval_round
+  +INTEGER legacy_status
   +TEXT create_at
   +TEXT update_at
 }
@@ -127,3 +135,49 @@ note for RoleTemplate "PRIMARY KEY (school_code, role_code, template_code)\nBoth
 
 note for School "school_name_eng and school_features are nullable\nschool_features: DEFAULT JSON object\nstatus: DEFAULT 1, CHECK 0 or 1\ncreate_at and update_at: nullable, DEFAULT CURRENT_TIMESTAMP"
 note for Template "Shared template catalog\nadmin and super_admin automatically access school-enabled templates via API rules"
+
+class ActivityRolePermission {
+  +TEXT school_code PK FK
+  +TEXT role_code PK FK
+  +TEXT permission PK
+}
+class ActivityListContributor {
+  +TEXT school_code PK FK
+  +INTEGER activity_list_id PK FK
+  +TEXT user_code PK FK
+}
+class ActivityListApprover {
+  +TEXT school_code PK FK
+  +INTEGER activity_list_id PK FK
+  +TEXT user_code PK FK
+}
+class ActivityListApproval {
+  +INTEGER id PK
+  +TEXT school_code FK
+  +INTEGER activity_list_id FK
+  +INTEGER approval_round
+  +TEXT approver_user_code FK
+  +TEXT decision
+  +TEXT comment
+  +TEXT decided_at
+}
+class ActivityListEvent {
+  +INTEGER id PK
+  +TEXT school_code FK
+  +INTEGER activity_list_id FK
+  +TEXT actor FK
+  +TEXT action
+  +TEXT comment
+  +TEXT create_at
+}
+Role "1" --> "0..*" ActivityRolePermission : school_code + role_code
+ActivityList "1" --> "0..*" ActivityListContributor : school_code + id
+ActivityList "1" --> "0..*" ActivityListApprover : school_code + id
+ActivityList "1" --> "0..*" ActivityListApproval : school_code + id
+ActivityList "1" --> "0..*" ActivityListEvent : school_code + id
+User "1" --> "0..*" ActivityListContributor : school_code + user_code
+User "1" --> "0..*" ActivityListApprover : school_code + user_code
+User "1" --> "0..*" ActivityListApproval : school_code + approver_user_code
+User "1" --> "0..*" ActivityListEvent : school_code + actor
+note for ActivityList "submission_status: draft/submitted; status: 0 ungraded, 1 grade draft, 2 pending review, 3 published"
+note for ActivityListApproval "UNIQUE (school_code, activity_list_id, approval_round, approver_user_code); new rounds never reuse previous approvals"
