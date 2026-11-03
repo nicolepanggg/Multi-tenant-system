@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/*Components*/
+@import "./components/_button.css";
+@import "./components/_input.css";
+@import "./components/_modal.css";
+@import "./components/_dropdown.css";
+@import "./components/_table.css";
+@import "./components/_card.css";
+@import "./components/_tooltip.css";
+
 /*Layout*/
 @import "./layouts/_login.css";
 @import "./layouts/_accounts.css";
@@ -9,3 +18,45 @@
 @import "./layouts/_login.css";
 @import "./layouts/_logs.css";
 @import "./layouts/_report.css";
+
+:root {
+    --primary: #003FB1;
+    --primary-bg: #EFF6FF;
+    --secondary: #069C26;
+    --secondary-bg: #ECFDF5;
+    --third: #C913FB;
+    --third-bg: #FAE8FF;
+    --fourth: #991B1B;
+    --fourth-bg: #FEE2E2;
+    --fourth-line: #FFCACA;
+}
+
+
+body {
+
+}
+
+main {
+
+}
+
+footer{
+
+}
+
+
+h1 {
+  @apply text-4xl font-bold text-primary;
+}
+
+h2 {
+  @apply text-3xl font-bold text-secondary;
+}
+
+h3 {
+  @apply text-2xl font-bold text-third;
+}
+
+p {
+  @apply text-base;
+}
