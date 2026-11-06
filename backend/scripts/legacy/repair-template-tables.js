@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { config } from '../config.js'
-import { createDatabase } from '../db/database.js'
-import { SQLITE_DATABASE_SCHEMA } from '../db/schema.js'
+import { config } from '../../config.js'
+import { createDatabase } from '../../db/database.js'
+import { SQLITE_DATABASE_SCHEMA } from '../../db/schema.js'
 
 // Only repair empty legacy template tables; never discard existing template data.
 export const repairEmptyTemplateTables = (db) => db.transaction(async (tx) => {

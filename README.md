@@ -43,3 +43,7 @@ Backend 使用 SQLite 及 `backend/.env` 的資料庫設定，可設定 `DB_TYPE
 4. 在專案根目錄執行 `npm run dev:full`，同時啟動前後端。
 
 使用 MySQL 時，需另外準備 MySQL 服務及資料庫連線設定。使用 SQLite 時，設定 `DB_TYPE=sqlite`，啟動後會建立新的資料庫；舊電腦的資料不會自動同步。
+
+
+PlugIn install:
+- npm install react-router-dom

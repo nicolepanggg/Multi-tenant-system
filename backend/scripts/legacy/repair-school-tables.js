@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { config } from '../config.js'
-import { createDatabase } from '../db/database.js'
-import { SQLITE_DATABASE_SCHEMA } from '../db/schema.js'
+import { config } from '../../config.js'
+import { createDatabase } from '../../db/database.js'
+import { SQLITE_DATABASE_SCHEMA } from '../../db/schema.js'
 
 // One-time repair for development databases created before school -> schools.
 // Legacy school tables remain intact, and roles/users retain their IDs and data.

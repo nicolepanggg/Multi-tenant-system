@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createFixture } from '../helpers/fixture.js'
-import { repairEmptyTemplateTables } from '../../backend/scripts/repair-template-tables.js'
+import { repairEmptyTemplateTables } from '../../backend/scripts/legacy/repair-template-tables.js'
 
 test('repair empty legacy template tables and refuse to discard template data', async () => {
   const { db, database } = await createFixture()
