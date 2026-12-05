@@ -1,49 +1,40 @@
-# sheklei
-sheklei Classroom observation and scoring system
+## Activity Data Functionality
 
-## 活動資料功能
+The `activity` table and corresponding API are available. Schools must enable `tpl_activity` to access this feature; general user roles require specific authorization to view all activities for their school. Users with `admin` or `super_admin` roles can create, modify, and delete activities. The `author` field is automatically populated based on the logged-in account. Developers have read-only access to query activities across all schools. The frontend interface for activities is not yet available; please refer to the [School Guide](create_account.md), [Developer Guide](developer_control.md), and [API List](api_list.md) for usage instructions.
 
-activity 表及 API 已提供：學校須開通 tpl_activity，一般角色須獲授權才能查看本校全部活動；admin、super_admin 可新增、修改、刪除。author 由登入帳戶自動填入。Developer 可跨校唯讀查詢。活動前端畫面尚未提供，使用方式見 [學校教學](create_account.md)、[Developer 教學](developer_control.md) 及 [API 清單](api_list.md)。
+## Batch User Import
 
-## 用戶批次匯入
+The `POST /api/import/users` endpoint supports single JSON objects, JSON arrays, and file uploads (Excel `.xlsx` or JSON `.json`) via the `file` field. Each batch is limited to 200 records, with a maximum file size of 2 MiB. Records are processed individually, and the system reports the line numbers of any failed entries. School-based data isolation and administrator permission restrictions remain in effect. For details on Excel fields and Postman usage, see the [Account Guide](create_account.md#新增更新教師post-importusers); for the full response structure and limitations, refer to the [API List](api_list.md#用戶批次匯入post-apiimportusers). This feature is currently accessible only via the API.
 
-`POST /api/import/users` 支援單一 JSON、JSON 陣列，以及透過 `file` 欄位上傳 Excel `.xlsx`／JSON `.json` 檔案。每批最多 200 筆，檔案上限 2 MiB；逐筆儲存並回報失敗行號，保留學校隔離及管理員權限限制。Excel 欄位與 Postman 操作見 [帳戶教學](create_account.md#新增更新教師post-importusers)，完整回應及限制見 [API 清單](api_list.md#用戶批次匯入post-apiimportusers)。此功能目前透過 API 使用。
+## Testing
 
-## 測試
+Run `npm test` to execute backend API and SQLite tests; use `npm run test:browser` for Chromium tests, or `npm run test:all` to run the entire test suite. Before running browser tests for the first time, you must install the browser using `npx playwright install chromium`. For information on test coverage and pending UI workflows, please consult the [Testing Documentation](e2eTests/README.md).
 
-`npm test` 執行後端 API 與 SQLite 測試；`npm run test:browser` 執行 Chromium 測試；`npm run test:all` 執行全部。首次執行瀏覽器測試前需使用 `npx playwright install chromium` 安裝測試瀏覽器。測試範圍及待實作的畫面流程見 [測試文件](e2eTests/README.md)。
+## Getting Started with Development
 
-## 開發啟動
-
-在專案根目錄安裝全部依賴：
+Install all dependencies from the project root directory:
 
 ```powershell
 npm ci
 ```
 
-依賴由 npm workspaces 統一管理，只保留根目錄的 `package-lock.json`。新增依賴請使用 `npm install <package> --workspace backend` 或 `npm install <package> --workspace frontend`。npm 會盡量共用根目錄的 `node_modules`，有版本衝突時可能保留子目錄依賴。
+Dependencies are managed centrally via npm workspaces, with the `package-lock.json` file maintained only at the root level. To add new dependencies, use `npm install <package> --workspace backend` or `npm install <package> --workspace frontend`. npm attempts to share dependencies in the root `node_modules` directory whenever possible; however, in cases of version conflicts, dependencies may be retained within subdirectories.
 
-同時啟動 backend 和 frontend：
+To start both the backend and frontend simultaneously:
 
 ```powershell
 npm run dev:full
 ```
 
-`npm run dev` 也可啟動兩者。Frontend：http://localhost:4174；Backend：http://localhost:3000。按 Ctrl+C 停止兩者，任一程序結束時也會停止另一個。
+You can also use `npm run dev` to launch both. The frontend is available at http://localhost:4174, and the backend at http://localhost:3000. Press Ctrl+C to stop both; terminating either process will automatically stop the other.
 
-Backend 使用 SQLite 及 `backend/.env` 的資料庫設定，可設定 `DB_TYPE=sqlite` 和 `SQLITE_PATH=./data/sheklei.sqlite`。
+The backend utilizes SQLite, with database configurations defined in `backend/.env`. You can configure this using `DB_TYPE=sqlite` and `SQLITE_PATH=./data/sheklei.sqlite`.
 
-單獨啟動可使用 `npm run dev:backend` 或 `npm run dev:frontend`。
+To start components individually, use `npm run dev:backend` or `npm run dev:frontend`.
 
-## 在另一部電腦使用
+## Usage on Another Computer
 
-1. 安裝 Node.js 22.13 或以上版本（包含 npm），並取得專案程式碼。
-2. 在專案根目錄執行一次 `npm ci`，即可安裝根目錄、backend 和 frontend 的全部依賴，不需要分別執行三次安裝，也不需要複製 `node_modules`。
-3. 將 `backend/.env.example` 複製為 `backend/.env`，按新電腦的環境調整資料庫和 JWT secret。`.env` 不會隨 Git 複製。
-4. 在專案根目錄執行 `npm run dev:full`，同時啟動前後端。
-
-使用 MySQL 時，需另外準備 MySQL 服務及資料庫連線設定。使用 SQLite 時，設定 `DB_TYPE=sqlite`，啟動後會建立新的資料庫；舊電腦的資料不會自動同步。
-
-
-PlugIn install:
-- npm install react-router-dom
+1. Install Node.js version 22.13 or higher (which includes npm) and obtain the project source code.
+2. Run `npm ci` once from the project root directory. This installs all dependencies for the root, backend, and frontend; there is no need to run separate installations for each, nor is it necessary to copy the `node_modules` folder.
+3. Copy `backend/.env.example` to `backend/.env` and adjust the database settings and JWT secret to suit the new environment. Note that the `.env` file is not included in Git.
+4. Run `npm run dev:full` from the project root directory to launch both the frontend and backend.
